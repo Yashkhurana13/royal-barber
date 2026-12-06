@@ -1,8 +1,6 @@
 from datetime import datetime, timedelta, time as dtime
 from urllib.parse import urlencode
-from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.db.models import Sum
 from django.http import JsonResponse, HttpResponseBadRequest
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils.timezone import localtime
@@ -12,7 +10,6 @@ from dashboard.models import Service
 from .models import CartItem, Booking, Staff
 from django.db.models import F, Sum
 from django.contrib import messages
-from .models import CartItem
 
 
 SLOT_START_HOUR = 10                 

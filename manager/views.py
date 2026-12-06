@@ -1,12 +1,10 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import user_passes_test
-from booking.models import Booking,Staff
-from dashboard.models import Service
+from booking.models import Booking
 from django.utils import timezone
 from django.contrib import messages
 from .forms import ServiceForm, StaffForm
 from datetime import timedelta
-from decimal import Decimal
 import razorpay
 from payment.models import Payment
 from payment.services import get_razorpay_client
