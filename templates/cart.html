@@ -322,7 +322,7 @@ async function openPayment(paymentData) {
     const options = {
       key: paymentData.key,
       order_id: paymentData.order_id,
-      amount: paymentData.amount,
+      amount: paymentData.amount_paise,
       currency: paymentData.currency || "INR",
       name: paymentData.name || "Payment",
       description: paymentData.description || "Salon Booking",
@@ -348,7 +348,7 @@ async function openPayment(paymentData) {
             showSuccess("Payment successful, booking confirmed");
             resolve(true);
           } else {
-            showError("Payment verification failed");
+            showError(verifyData.user_message || "Payment verification failed");
             resolve(false);
           }
         } catch (err) {
@@ -431,9 +431,6 @@ async function openPayment(paymentData) {
           return;
         }
 
-       
-        const totalAmount = parseFloat(document.querySelector('.total').textContent.replace('₹', '').trim());
-
         const paymentRes = await fetch(`/payments/create_multiple/`, {
           method: 'POST',
           headers: {
@@ -441,12 +438,12 @@ async function openPayment(paymentData) {
             'X-Requested-With': 'XMLHttpRequest',
             'X-CSRFToken': getCookie('csrftoken')
           },
-          body: JSON.stringify({ booking_ids: data.booking_ids, amount: totalAmount })
+          body: JSON.stringify({ booking_ids: data.booking_ids })
         });
         const paymentData = await paymentRes.json();
 
         if (!paymentData.success) {
-          showError(paymentData.error || 'Payment creation failed');
+          showError(paymentData.user_message || 'Payment creation failed');
           bookBtn.disabled = false;
           return;
         }
