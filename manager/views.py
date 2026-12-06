@@ -1,7 +1,9 @@
 import logging
 from datetime import timedelta
+from decimal import Decimal
 
 from django.contrib import messages
+from django.db.models import Exists, OuterRef
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -9,6 +11,7 @@ from django.views.decorators.http import require_POST
 from booking.models import Booking
 from booking.state import IllegalTransition
 from payment import refunds
+from payment.models import Payment
 
 from .decorators import staff_required
 from .forms import ServiceForm, StaffForm
@@ -17,16 +20,42 @@ logger = logging.getLogger(__name__)
 
 
 @staff_required
-def dashboard(request):
+def dashboard(request, *, service_form=None, staff_form=None):
     today = timezone.localdate()
     two_days_ago = today - timedelta(days=2)
 
-    past_bookings = Booking.objects.filter(date__gte=two_days_ago, date__lt=today).order_by('-date')[:15]
-    todays_bookings = Booking.objects.filter(date=today).order_by('slot')
-    upcoming_bookings = Booking.objects.filter(date__gt=today).order_by('date')
+    # Match the refund service: managers refund the booking price only when
+    # a paid payment with a gateway payment ID exists, regardless of its age.
+    paid_payments = (
+        Payment.objects.filter(bookings=OuterRef('pk'), status=Payment.STATUS_PAID)
+        .exclude(payment_id__isnull=True).exclude(payment_id='')
+    )
+    bookings = Booking.objects.select_related('user', 'service', 'staff__user').annotate(
+        has_online_payment=Exists(paid_payments),
+    )
+    past_bookings = list(bookings.filter(date__gte=two_days_ago, date__lt=today).order_by('-date')[:15])
+    todays_bookings = list(bookings.filter(date=today).order_by('slot'))
+    upcoming_bookings = list(bookings.filter(date__gt=today).order_by('date'))
 
-    service_form = ServiceForm()
-    staff_form = StaffForm()
+    service_form = service_form if service_form is not None else ServiceForm()
+    staff_form = staff_form if staff_form is not None else StaffForm()
+    for name, form in (('service', service_form), ('staff', staff_form)):
+        form.auto_id = f'id_{name}_%s'
+        for field in form:
+            described_by = []
+            if field.help_text:
+                described_by.append(f'{field.auto_id}_helptext')
+            if field.errors:
+                field.field.widget.attrs['aria-invalid'] = 'true'
+                described_by.append(f'{field.auto_id}_error')
+            if described_by:
+                field.field.widget.attrs['aria-describedby'] = ' '.join(described_by)
+
+    sections = [
+        ('today', 'Today', todays_bookings, 'No bookings today'),
+        ('upcoming', 'Upcoming', upcoming_bookings, 'No upcoming bookings'),
+        ('past', 'Past', past_bookings, 'No past bookings'),
+    ]
 
     context = {
         'past_bookings': past_bookings,
@@ -34,6 +63,11 @@ def dashboard(request):
         'upcoming_bookings': upcoming_bookings,
         'service_form': service_form,
         'staff_form': staff_form,
+        'booking_sections': [
+            {'id': key, 'title': title, 'bookings': rows, 'empty_message': empty,
+             'total': sum((booking.price for booking in rows), Decimal('0'))}
+            for key, title, rows, empty in sections
+        ],
     }
     return render(request, 'admin.html', context)
 
@@ -47,6 +81,7 @@ def add_service(request):
         messages.success(request, 'Service added successfully!')
     else:
         messages.error(request, 'Error adding service.')
+        return dashboard(request, service_form=form)
     return redirect('dashboard')
 
 
@@ -59,6 +94,7 @@ def add_staff(request):
         messages.success(request, 'Staff added successfully!')
     else:
         messages.error(request, 'Error adding staff.')
+        return dashboard(request, staff_form=form)
     return redirect('dashboard')
 
 
