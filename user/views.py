@@ -79,7 +79,7 @@ def usersignup(request):
     }
 
     data = {"success": True, "otp_required": True}
-    if settings.OTP_BACKEND == "demo":
+    if settings.OTP_BACKEND == "demo" and settings.DEMO_MODE:
         data["demo_otp"] = otp_code
     return JsonResponse(data)
 

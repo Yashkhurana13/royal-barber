@@ -17,6 +17,8 @@ CSRF_TRUSTED_ORIGINS = config("CSRF_TRUSTED_ORIGINS", default="", cast=Csv())
 
 DEMO_MODE = config("DEMO_MODE", default=False, cast=bool)
 OTP_BACKEND = config("OTP_BACKEND", default="console" if DEBUG else "twilio")
+if OTP_BACKEND == "demo" and not DEMO_MODE:
+    raise ImproperlyConfigured("OTP_BACKEND='demo' requires DEMO_MODE=True.")
 BOOKING_HOLD_MINUTES = 10
 
 LOGGING = {
