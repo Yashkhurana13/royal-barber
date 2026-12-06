@@ -1,554 +1,203 @@
-{%extends 'base.html' %}
-{%load static %}
-{% block css %}
+{% extends 'base.html' %}
+{% load static %}
+{% block extra_head %}
 <style>
-    .hero {
-    display: flex;
-    align-items: center;
-    min-height: 100vh;
-    padding: 120px 20px 50px;
-    background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
-}
-
-.hero-content {
-    flex: 1;
-    max-width: 600px;
-    margin-right: 2rem;
-}
-
-.hero-content h1 {
-    font-size: 3.5rem;
-    font-weight: 700;
-    color: #333;
-    margin-bottom: 1rem;
-    line-height: 1.2;
-}
-
-.hero-content p {
-    font-size: 1.2rem;
-    color: #666;
-    margin-bottom: 2rem;
-    line-height: 1.6;
-}
-
-.cta-button {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    color: white;
-    padding: 1rem 2rem;
-    border: none;
-    border-radius: 50px;
-    font-size: 1.1rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.3s ease;
-    box-shadow: 0 4px 15px rgba(102, 126, 234, 0.3);
-    text-decoration: none;
-}
-
-.cta-button:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 6px 20px rgba(102, 126, 234, 0.4);
-}
-
-.hero-image {
-    flex: 1;
-    text-align: center;
-}
-
-.hero-image img {
-    max-width: 100%;
-    height: auto;
-    border-radius: 15px;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.2);
-}
-
-
-.services {
-    padding: 100px 0;
-    background: white;
-}
-
-.section-title {
-    text-align: center;
-    font-size: 2.5rem;
-    color: #333;
-    margin-bottom: 3rem;
-    position: relative;
-}
-
-.section-title::after {
-    content: '';
-    position: absolute;
-    width: 100px;
-    height: 4px;
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    bottom: -10px;
-    left: 50%;
-    transform: translateX(-50%);
-    border-radius: 2px;
-}
-
-.services-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
-    gap: 2rem;
-    margin-top: 2rem;
-}
-
-.service-card {
-    background: white;
-    border-radius: 15px;
-    overflow: hidden;
-    box-shadow: 0 5px 25px rgba(0,0,0,0.1);
-    transition: all 0.3s ease;
-    border: 1px solid #f0f0f0;
-}
-
-.service-card:hover {
-    transform: translateY(-10px);
-    box-shadow: 0 15px 35px rgba(0,0,0,0.15);
-}
-
-.service-card img {
-    width: 100%;
-    height: 200px;
-    object-fit: cover;
-}
-
-.service-info {
-    padding: 1.5rem;
-}
-
-.service-info h3 {
-    font-size: 1.3rem;
-    color: #333;
-    margin-bottom: 0.5rem;
-}
-
-.service-info p {
-    color: #666;
-    margin-bottom: 1rem;
-    line-height: 1.5;
-}
-
-.price {
-    font-size: 1.2rem;
-    font-weight: 700;
-    color: #667eea;
-    display: block;
-    margin-bottom: 1rem;
-}
-.book-btn.is-added{
-  background:#559856;
-  color:white;
-  cursor:not-allowed;
-}
-.book-btn {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    color: white;
-    border: none;
-    padding: 0.8rem 1.5rem;
-    border-radius: 25px;
-    cursor: pointer;
-    font-weight: 500;
-    transition: all 0.3s ease;
-    width: 100%;
-}
-
-.book-btn:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 4px 15px rgba(102, 126, 234, 0.3);
-}
-
-
-.contact {
-    padding: 100px 0;
-    background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
-}
-
-.contact-content {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 4rem;
-    margin-top: 3rem;
-}
-
-.contact-info {
-    display: flex;
-    flex-direction: column;
-    gap: 2rem;
-}
-
-.info-item {
-    display: flex;
-    align-items: flex-start;
-    gap: 1rem;
-}
-
-.info-item i {
-    font-size: 1.5rem;
-    color: #667eea;
-    margin-top: 5px;
-}
-
-.info-item h3 {
-    color: #333;
-    margin-bottom: 0.5rem;
-}
-
-.info-item p {
-    color: #666;
-    line-height: 1.5;
-}
-
-.contact-form {
-    background: white;
-    padding: 2rem;
-    border-radius: 15px;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.1);
-}
-
-.contact-form h3 {
-    color: #333;
-    margin-bottom: 1.5rem;
-    font-size: 1.5rem;
-}
-
-.contact-form input,
-.contact-form textarea {
-    width: 100%;
-    padding: 1rem;
-    border: 2px solid #f0f0f0;
-    border-radius: 10px;
-    margin-bottom: 1rem;
-    font-family: inherit;
-    transition: border-color 0.3s ease;
-}
-
-.contact-form input:focus,
-.contact-form textarea:focus {
-    outline: none;
-    border-color: #667eea;
-}
-
-.contact-form button {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    color: white;
-    border: none;
-    padding: 1rem 2rem;
-    border-radius: 25px;
-    cursor: pointer;
-    font-weight: 600;
-    transition: all 0.3s ease;
-    width: 100%;
-}
-
-.contact-form button:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 4px 15px rgba(102, 126, 234, 0.3);
-}
+  .home-hero { display: grid; gap: var(--space-8); padding-block: var(--space-8); align-items: center; }
+  .home-hero > *, .home-contact > * { min-width: 0; }
+  .home-hero h1 { max-width: 10ch; color: var(--green); }
+  .home-hero address { font-style: normal; margin-bottom: var(--space-6); }
+  .home-hero-image { display: block; width: 100%; height: clamp(16rem, 45vw, 32rem); object-fit: cover; border-radius: var(--radius); }
+  .home-section { padding-block: var(--space-12); scroll-margin-top: var(--space-4); }
+  .home-services { border-block: 1px solid var(--border); }
+  .home-services-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); margin-top: var(--space-8); }
+  .home-service.card { padding: 0; overflow: hidden; min-width: 0; display: flex; flex-direction: column; }
+  .home-service-image { display: block; width: 100%; height: 13rem; object-fit: cover; }
+  .home-service-body { padding: var(--space-6); display: flex; flex-direction: column; align-items: start; flex: 1; gap: var(--space-4); }
+  .home-service-body h3, .home-service-body p { margin: 0; }
+  .home-service-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4); width: 100%; margin-top: auto; }
+  .home-service-meta .price { font-weight: 600; font-size: 1.25rem; }
+  .home-service-body .btn { width: 100%; }
+  .home-contact { display: grid; gap: var(--space-8); margin-top: var(--space-8); }
+  .home-contact-details { margin: 0; }
+  .home-contact-details dt { font-weight: 600; color: var(--green); }
+  .home-contact-details dd { margin: 0 0 var(--space-6); }
+  .home-contact-form { display: grid; gap: var(--space-4); }
+  .home-contact-form h3 { margin: 0; }
+  .home-contact-form [role='status'] { margin: 0; }
+  @media (min-width: 600px) { .home-services-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (min-width: 900px) {
+    .home-hero { grid-template-columns: 1fr 1fr; padding-block: var(--space-8) var(--space-12); }
+    .home-services-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .home-contact { grid-template-columns: 1fr 1fr; }
+  }
 </style>
 {% endblock %}
 {% block content %}
-<main>
-
-    <section id="home" class="hero">
-        <div class="hero-content">
-            <h1>Elevate Your Presence</h1>
-            <p>Step into Royal Barber, where grooming meets sophistication. Our master barbers craft tailored styles that exude confidence, class, and timeless elegance.</p>
-            <a href="#services" class="cta-button">Book Now</a>
-        </div>
-        <div class="hero-image">
-            <img src="{% static 'images/hero.jpg' %}" alt="Salon Interior">
-        </div>
-    </section>
-    
-    
-    <section id="services" class="services">
-        <div class="container">
-          <h2 class="section-title">Our Services</h2>
-          <div class="services-grid">
-            {% for service in services %}
-              <div class="service-card" data-service-id="{{ service.id }}">
-                <img src="{{ service.image_url }}" alt="{{ service.name }}">
-                <div class="service-info">
-                  <h3>{{ service.name }}</h3>
-                  <p>{{ service.description|default_if_none:"" }}</p>
-                  <div><p>{{ service.formatted_duration }}</p></div>
-                  <span class="price">Rs.{{ service.price }}</span>
-      
-                  {% if user.is_authenticated and service.id in cart_ids %}
-                    <button class="book-btn is-added" data-id="{{ service.id }}" disabled>Added</button>
-                  {% else %}
-                    <button class="book-btn" data-id="{{ service.id }}">Add to Cart</button>
-                  {% endif %}
-                </div>
-              </div>
-            {% endfor %}
+<section id="home" class="site-container home-hero" aria-labelledby="home-headline">
+  <div>
+    <h1 id="home-headline">Elevate your presence</h1>
+    <p>Find your signature cut with the barbers at Royal Barber.</p>
+    <p class="muted">{% if shop_is_open %}Open today until {{ shop_closes_at|time:'g a' }}{% else %}Closed today{% endif %}</p>
+    <address>Shop No.2, Numaish Camp<br>Saharanpur, 247001</address>
+    <a href="#services" class="btn btn--primary">Book a chair</a>
+  </div>
+  <img class="home-hero-image" src="{% static 'images/hero.jpg' %}" alt="Inside the Royal Barber salon" fetchpriority="high">
+</section>
+<section id="services" class="home-section home-services" aria-labelledby="services-title">
+  <div class="site-container">
+    <h2 id="services-title">Our services</h2>
+    <p class="muted">Choose your service. We’ll take care of the details.</p>
+    <div class="home-services-grid">
+      {% for service in services %}
+      <article class="card home-service" data-service-id="{{ service.id }}" aria-labelledby="service-{{ service.id }}">
+        <img class="home-service-image" src="{{ service.image_url }}" alt="{{ service.name }}" loading="lazy">
+        <div class="home-service-body">
+          <h3 id="service-{{ service.id }}">{{ service.name }}</h3>
+          {% if service.description %}<p class="home-service-description">{{ service.description }}</p>{% endif %}
+          <div class="home-service-meta">
+            <span class="chip">{{ service.formatted_duration }}</span>
+            <span class="price">₹{{ service.price|floatformat:'-2' }}</span>
           </div>
+          {% if user.is_authenticated and service.id in cart_ids %}
+          <button type="button" class="btn btn--primary home-add" data-id="{{ service.id }}" disabled>In cart ✓</button>
+          {% else %}
+          <button type="button" class="btn btn--primary home-add" data-id="{{ service.id }}">Add to cart</button>
+          {% endif %}
         </div>
-      </section>
-      
-
-
-    <section id="contact" class="contact">
-        <div class="container">
-            <h2 class="section-title">Contact Us</h2>
-            <div class="contact-content">
-                <div class="contact-info">
-                    <div class="info-item">
-                        <i class="fas fa-map-marker-alt"></i>
-                        <div>
-                            <h3>Address</h3>
-                            <p>Shop No.2, Numaish Camp<br>Saharanpur, 247001</p>
-                        </div>
-                    </div>
-                    <div class="info-item">
-                        <i class="fas fa-phone"></i>
-                        <div>
-                            <h3>Phone</h3>
-                            <p>+91-9898XXXXXX</p>
-                        </div>
-                    </div>
-                    <div class="info-item">
-                        <i class="fas fa-envelope"></i>
-                        <div>
-                            <h3>Email</h3>
-                            <p>info@royalbarber.com</p>
-                        </div>
-                    </div>
-                    <div class="info-item">
-                        <i class="fas fa-clock"></i>
-                        <div>
-                            <h3>Opening Hours</h3>
-                            <p>Monday - Sunday<br> 10:00 AM - 9:00 PM</p>
-                        </div>
-                    </div>
-                </div>
-                <form class="contact-form" id="contact-form">
-                    <h3>Send us a message</h3>
-                    <input type="text" placeholder="Your Name" required>
-                    <input type="email" placeholder="Your Email" required>
-                    <input type="tel" placeholder="Your Phone">
-                    <textarea placeholder="Your Message" rows="5" required></textarea>
-                    <button type="submit">Send Message</button>
-                </form>
-            </div>
-        </div>
-    </section>
-</main>
-{%endblock%}
+      </article>
+      {% empty %}
+      <p class="empty-state">We’re updating our services. Contact us to book a chair.</p>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+<section id="contact" class="site-container home-section" aria-labelledby="contact-title">
+  <h2 id="contact-title">Contact us</h2>
+  <div class="home-contact">
+    <dl class="home-contact-details">
+      <dt>Address</dt><dd>Shop No.2, Numaish Camp<br>Saharanpur, 247001</dd>
+      <dt>Phone</dt><dd>+91-9898XXXXXX</dd>
+      <dt>Email</dt><dd><a href="mailto:info@royalbarber.com">info@royalbarber.com</a></dd>
+      <dt>Opening hours</dt><dd>Monday–Sunday<br>{{ shop_opens_at|time:'g a' }}–{{ shop_closes_at|time:'g a' }}</dd>
+    </dl>
+    <form class="card home-contact-form" id="contact-form" action="{% url 'contact' %}" method="post" novalidate>
+      {% csrf_token %}
+      <h3>Send us a message</h3>
+      <p id="contact-status" role="status" aria-live="polite"></p>
+      <div class="field">
+        <label for="contact-name">Name</label>
+        <input id="contact-name" name="name" type="text" autocomplete="name" required aria-describedby="contact-name-error">
+        <span class="field-error" id="contact-name-error"></span>
+      </div>
+      <div class="field">
+        <label for="contact-email">Email</label>
+        <input id="contact-email" name="email" type="email" autocomplete="email" required aria-describedby="contact-email-error">
+        <span class="field-error" id="contact-email-error"></span>
+      </div>
+      <div class="field">
+        <label for="contact-phone">Phone (optional)</label>
+        <input id="contact-phone" name="phone" type="tel" autocomplete="tel" aria-describedby="contact-phone-error">
+        <span class="field-error" id="contact-phone-error"></span>
+      </div>
+      <div class="field">
+        <label for="contact-message">Message</label>
+        <textarea id="contact-message" name="message" rows="5" required aria-describedby="contact-message-error"></textarea>
+        <span class="field-error" id="contact-message-error"></span>
+      </div>
+      <button type="submit" class="btn btn--primary">Send message</button>
+    </form>
+  </div>
+</section>
+{% endblock %}
 {% block js %}
-
 <script>
-    (function(){
-      
-      function getCookie(name) {
-        let cookieValue = null;
-        if (document.cookie && document.cookie !== "") {
-          const cookies = document.cookie.split(";");
-          for (let cookie of cookies) {
-            cookie = cookie.trim();
-            if (cookie.startsWith(name + "=")) {
-              cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
-              break;
-            }
-          }
-        }
-        return cookieValue;
-      }
-      const csrftoken = getCookie("csrftoken");
-      
-      
-      function toast(msg, type = "info") {
-        const colors = {
-            success: "#16a34a", // green
-            error:   "#dc2626", // red
-            warning: "#d97706", // amber
-            info:    "#111111"  // dark
-        };
-
-        let el = document.createElement("div");
-        el.textContent = msg;
-        el.style.cssText = `
-            position:fixed;
-            left:50%;
-            top:90px;
-            transform:translateX(-50%);
-            background:${colors[type] || colors.info};
-            color:#fff;
-            padding:10px 14px;
-            border-radius:8px;
-            z-index:9999;
-            box-shadow:0 6px 20px rgba(0,0,0,.25);
-        opacity:1;`;
-        document.body.appendChild(el);
-
-        setTimeout(() => { el.style.transition = "opacity .3s"; el.style.opacity = "0"; }, 1300);
-        setTimeout(() => el.remove(), 1700);
-    } 
-
-    
-      document.querySelectorAll(".book-btn").forEach(btn => {
-        btn.addEventListener("click", async function() {
-          if (btn.disabled) return;
-          const serviceId = btn.getAttribute("data-id");
-    
-          try {
-            const res = await fetch(`/cart/add/${serviceId}/`, {
-              method: "POST",
-              headers: { "X-CSRFToken": csrftoken, "X-Requested-With":"XMLHttpRequest" },
-            });
-    
-            if (res.status === 401) {
-              
-              toast("Please log in to add items.","warning");
-              document.getElementById("login-btn")?.click();
-              return;
-            }
-    
-            const data = await res.json();
-    
-            if (data.success) {
-              
-              btn.textContent = "Added";
-              btn.classList.add("is-added");
-              btn.disabled = true;
-    
-              
-              if (typeof updateCartBadge === "function" && data.cart_count !== undefined) {
-                updateCartBadge(data.cart_count);
-              }
-    
-              toast(data.message || "Added to cart","success");
-            } else {
-              toast(data.error || "Could not add to cart","error");
-            }
-          } catch (e) {
-            toast("Network error. Try again.","error");
-          }
+document.addEventListener('DOMContentLoaded', () => {
+  const RB = window.RB;
+  const login = () => document.getElementById('login-btn')?.click();
+  document.querySelectorAll('.home-add').forEach(button => {
+    button.addEventListener('click', async () => {
+      if (button.disabled) return;
+      button.disabled = true;
+      button.textContent = 'Adding…';
+      let added = false;
+      try {
+        const response = await fetch(`/cart/add/${button.dataset.id}/`, {
+          method: 'POST',
+          headers: { 'X-CSRFToken': RB.csrf(), 'X-Requested-With': 'XMLHttpRequest' }
         });
+        if (response.status === 401) {
+          RB.toast('Please log in to add items.');
+          login();
+          return;
+        }
+        const data = await response.json();
+        if (!response.ok || !data.success) throw new Error(data.error || 'Could not add to cart. Try again.');
+        added = true;
+        button.textContent = 'In cart ✓';
+        RB.setCartCount(data.cart_count);
+        RB.toast('Added to cart');
+      } catch (error) {
+        RB.toast(error.message || 'Network error. Try again.', 'error');
+      } finally {
+        if (!added) {
+          button.disabled = false;
+          button.textContent = 'Add to cart';
+        }
+      }
+    });
+  });
+
+  const form = document.getElementById('contact-form');
+  const status = document.getElementById('contact-status');
+  const fields = ['name', 'email', 'phone', 'message'];
+  function fieldError(name, message) {
+    const input = form.elements.namedItem(name);
+    input.setAttribute('aria-invalid', String(Boolean(message)));
+    document.getElementById(`contact-${name}-error`).textContent = message;
+  }
+  fields.forEach(name => form.elements.namedItem(name).addEventListener('input', () => fieldError(name, '')));
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const submit = form.querySelector('button[type="submit"]');
+    if (submit.disabled) return;
+    status.textContent = '';
+    status.className = '';
+    const payload = Object.fromEntries(fields.map(name => [name, form.elements.namedItem(name).value.trim()]));
+    fields.forEach(name => fieldError(name, ''));
+    const errors = {};
+    if (!payload.name) errors.name = 'Please enter your name.';
+    if (!payload.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email)) errors.email = 'Please enter a valid email address.';
+    if (!payload.message) errors.message = 'Please enter your message.';
+    Object.entries(errors).forEach(([name, message]) => fieldError(name, message));
+    if (Object.keys(errors).length) {
+      form.elements.namedItem(Object.keys(errors)[0]).focus();
+      return;
+    }
+    submit.disabled = true;
+    submit.textContent = 'Sending…';
+    try {
+      const response = await fetch(form.action, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': RB.csrf(), 'X-Requested-With': 'XMLHttpRequest' },
+        body: JSON.stringify(payload)
       });
-    })();
-    </script>
-    <script>
-        (function () {
-          const form = document.getElementById('contact-form');
-          if (!form) return;
-        
-         
-          function ensureBanner() {
-            let banner = form.querySelector('.contact-banner');
-            if (!banner) {
-              banner = document.createElement('div');
-              banner.className = 'contact-banner';
-              form.prepend(banner);
-            }
-            return banner;
-          }
-          function showBanner(type, text) {
-            const banner = ensureBanner();
-            banner.textContent = text;
-            banner.className = `contact-banner ${type}`; 
-          }
-        
-       
-          function isValidEmail(email) {
-            return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-          }
-        
-          
-          const nameInput    = form.querySelector('input[name="name"]')    || form.querySelector('input[type="text"]');
-          const emailInput   = form.querySelector('input[name="email"]')   || form.querySelector('input[type="email"]');
-          const phoneInput   = form.querySelector('input[name="phone"]')   || form.querySelector('input[type="tel"]');
-          const messageInput = form.querySelector('textarea[name="message"]') || form.querySelector('textarea');
-        
-          
-          function getCookie(name) {
-            let cookieValue = null;
-            if (document.cookie && document.cookie !== "") {
-              const cookies = document.cookie.split(";");
-              for (let cookie of cookies) {
-                cookie = cookie.trim();
-                if (cookie.startsWith(name + "=")) {
-                  cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
-                  break;
-                }
-              }
-            }
-            return cookieValue;
-          }
-          let csrf = getCookie("csrftoken");
-          if (!csrf) {
-            const csrfInput = document.querySelector('input[name=csrfmiddlewaretoken]');
-            if (csrfInput) csrf = csrfInput.value;
-          }
-        
-          form.addEventListener('submit', async (e) => {
-            e.preventDefault();
-        
-            const name = (nameInput?.value || "").trim();
-            const email = (emailInput?.value || "").trim();
-            const phone = (phoneInput?.value || "").trim();
-            const message = (messageInput?.value || "").trim();
-        
-            
-            if (!name) { showBanner('error', 'Please enter your name.'); nameInput?.focus(); return; }
-            if (!email || !isValidEmail(email)) { showBanner('error', 'Please enter a valid email address.'); emailInput?.focus(); return; }
-            if (!message) { showBanner('error', 'Please enter your message.'); messageInput?.focus(); return; }
-        
-            
-            const url = '/contact';
-        
-            const submitBtn = form.querySelector('button[type=submit]');
-            const originalText = submitBtn ? submitBtn.textContent : '';
-            if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Sending...'; }
-        
-            try {
-              const res = await fetch(url, {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  ...(csrf ? { 'X-CSRFToken': csrf } : {}),
-                  'X-Requested-With': 'XMLHttpRequest'
-                },
-                body: JSON.stringify({ name, email, phone, message })
-              });
-        
-              
-              if (res.status === 401) {
-                toast('Please log in to contact.','warning');
-                
-                document.getElementById("login-btn")?.click();
-                return;
-              }
-        
-              if (!res.ok) {
-                let errText = 'Failed to send message. Please try again.';
-                try {
-                  const errData = await res.json();
-                  if (errData && (errData.error || errData.detail)) {
-                    errText = errData.error || errData.detail;
-                  }
-                } catch (_) {}
-                showBanner('error', errText);
-                return;
-              }
-        
-              const data = await res.json().catch(() => ({}));
-              if (data && data.success !== false) {
-                showBanner('success', 'Your message has been sent. We will get back to you soon.');
-                form.reset();
-              } else {
-                showBanner('error', (data && data.error) || 'Failed to send message. Please try again.');
-              }
-            } catch (err) {
-              showBanner('error', 'Network error. Please check your connection and try again.');
-            } finally {
-              if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = originalText; }
-            }
-          });
-        })();
-        </script>
-        
-{%endblock%}
+      if (response.status === 401) {
+        RB.toast('Please log in to contact.');
+        login();
+        return;
+      }
+      const data = await response.json();
+      if (!response.ok || data.success === false) throw new Error(data.error || data.detail || 'Could not send your message. Try again.');
+      status.textContent = 'We received your message. We’ll get back to you soon.';
+      form.reset();
+    } catch (error) {
+      status.className = 'form-error';
+      status.textContent = error.message || 'Network error. Please try again.';
+    } finally {
+      submit.disabled = false;
+      submit.textContent = 'Send message';
+    }
+  });
+});
+</script>
+{% endblock %}
