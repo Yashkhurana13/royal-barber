@@ -24,6 +24,28 @@ def signup_data():
 @pytest.fixture(autouse=True)
 def demo_backend(settings):
     settings.OTP_BACKEND = "demo"
+    settings.DEMO_MODE = True
+
+
+@pytest.mark.parametrize("backend", ["demo", "console", "twilio"])
+@pytest.mark.parametrize("demo_mode", [True, False])
+def test_signup_only_discloses_otp_with_demo_backend_and_demo_mode(
+    client, settings, signup_data, backend, demo_mode,
+):
+    # Exercise the response guard even if settings are overridden after startup.
+    settings.OTP_BACKEND = backend
+    settings.DEMO_MODE = demo_mode
+    settings.DEBUG = True
+
+    response = client.post(reverse("usersignup"), signup_data)
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["success"] is True and data["otp_required"] is True
+    if backend == "demo" and demo_mode:
+        assert check_password(data["demo_otp"], OTP.objects.get().code_hash)
+    else:
+        assert "demo_otp" not in data
 
 
 def test_pending_signup_password_is_hashed_in_session(client, signup_data):

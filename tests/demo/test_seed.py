@@ -1,5 +1,6 @@
 from datetime import datetime, time, timedelta
 from decimal import Decimal
+from io import StringIO
 
 import pytest
 from django.core.management import call_command
@@ -25,6 +26,48 @@ EXPECTED_SERVICES = [
     ("Kids haircut", Decimal("149"), timedelta(minutes=20), "images/services/kids-haircut.jpg"),
     ("Groom package", Decimal("9999"), timedelta(minutes=120), "images/services/groom-package.jpg"),
 ]
+
+
+@pytest.fixture(autouse=True)
+def demo_mode(settings):
+    settings.DEMO_MODE = True
+
+
+def test_seed_demo_preserves_existing_data_when_demo_mode_is_off(
+    settings, customer, make_service, make_staff,
+):
+    settings.DEMO_MODE = False
+    service = make_service()
+    staff = make_staff()[0]
+    booking = Booking.objects.create(
+        user=customer, service=service, staff=staff,
+        date=timezone.localdate(), slot=time(10), price=199,
+    )
+    payment = Payment.objects.create(user=customer, order_id="real-order", amount=199)
+    payment.bookings.add(booking)
+    models = (CustomUser, Service, Staff, Booking, Payment, Payment.bookings.through)
+    before = [list(model.objects.values()) for model in models]
+    stdout = StringIO()
+
+    assert call_command("seed_demo", stdout=stdout) is None
+
+    assert [list(model.objects.values()) for model in models] == before
+    assert "DEMO_MODE" in stdout.getvalue()
+    assert "--force" in stdout.getvalue()
+
+
+def test_seed_demo_force_seeds_outside_demo_mode(settings, customer):
+    settings.DEMO_MODE = False
+    old_user_pk = customer.pk
+
+    call_command("seed_demo", "--force")
+
+    assert not CustomUser.objects.filter(pk=old_user_pk).exists()
+    assert list(Service.objects.order_by("pk").values_list(
+        "name", "price", "duration", "static_image",
+    )) == EXPECTED_SERVICES
+    assert CustomUser.objects.count() == 4
+    assert Booking.objects.count() == 6
 
 
 @pytest.mark.parametrize("instant", [datetime(2026, 12, 31, 23, 59), datetime(2027, 1, 1, 0, 1)])

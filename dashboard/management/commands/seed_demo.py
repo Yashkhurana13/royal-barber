@@ -1,6 +1,7 @@
 """Reset sample data for the ephemeral demo, preserving superusers."""
 from datetime import time, timedelta
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
 from django.db import transaction
@@ -17,8 +18,21 @@ from user.models import OTP
 class Command(BaseCommand):
     help = "Wipe and reseed demo data (keeps superusers)."
 
+    def add_arguments(self, parser):
+        parser.add_argument(
+            "--force", action="store_true",
+            help="Allow destructive reseeding outside DEMO_MODE for local use.",
+        )
+
     @transaction.atomic
     def handle(self, *args, **options):
+        if not settings.DEMO_MODE and not options["force"]:
+            self.stdout.write(
+                "Skipping seed_demo: DEMO_MODE is disabled. "
+                "Use --force only for local destructive reseeding."
+            )
+            return
+
         User = get_user_model()
         for model in (Booking, Payment, CartItem, OTP, Contact, Staff, Service):
             model.objects.all().delete()

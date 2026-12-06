@@ -56,11 +56,29 @@ def test_production_defaults_are_secure(reload_settings):
 
 def test_environment_settings_are_parsed(reload_settings):
     result = reload_settings(
-        DJANGO_DEBUG="True", DEMO_MODE="False", OTP_BACKEND="demo",
+        DJANGO_DEBUG="True", DEMO_MODE="True", OTP_BACKEND="demo",
         DATABASE_URL="sqlite:///:memory:",
         CSRF_TRUSTED_ORIGINS="https://example.com, https://demo.example.com",
     )
-    assert result["DEMO_MODE"] is False
+    assert result["DEMO_MODE"] is True
     assert result["OTP_BACKEND"] == "demo"
     assert result["DATABASES"]["default"]["NAME"] == ":memory:"
     assert result["CSRF_TRUSTED_ORIGINS"] == ["https://example.com", "https://demo.example.com"]
+
+
+@pytest.mark.parametrize("debug", ["True", "False"])
+@pytest.mark.parametrize("demo_mode", [None, "False"])
+def test_demo_otp_backend_requires_demo_mode(reload_settings, debug, demo_mode):
+    env = {"DJANGO_DEBUG": debug, "DJANGO_SECRET_KEY": "test-key", "OTP_BACKEND": "demo"}
+    if demo_mode is not None:
+        env["DEMO_MODE"] = demo_mode
+    with pytest.raises(ImproperlyConfigured, match="DEMO_MODE"):
+        reload_settings(**env)
+
+
+def test_demo_otp_backend_allowed_in_production_demo(reload_settings):
+    result = reload_settings(
+        DJANGO_DEBUG="False", DJANGO_SECRET_KEY="test-key", DEMO_MODE="True", OTP_BACKEND="demo",
+    )
+    assert result["OTP_BACKEND"] == "demo"
+    assert result["DEMO_MODE"] is True
