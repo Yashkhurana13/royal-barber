@@ -8,6 +8,7 @@ pytestmark = pytest.mark.django_db
 BANNER = (
     "Demo site · Payments use Razorpay test mode: card 4111 1111 1111 1111, "
     "any future expiry, any CVV, or UPI success@razorpay · Data resets when the server restarts"
+    " Please don't enter real personal details."
 )
 
 
@@ -68,6 +69,7 @@ def test_banner_only_in_demo_mode(client, settings, enabled):
     assert response.context["DEMO_MODE"] is enabled
     html = response.content.decode()
     assert (BANNER in html) is enabled
+    assert ("Please don't enter real personal details." in html) is enabled
     for role in ("customer", "manager"):
         assert (f"Try as {role}" in html) is enabled
         assert (f'method="post" action="/demo/login/{role}/"' in html) is enabled
