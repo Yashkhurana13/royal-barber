@@ -38,11 +38,3 @@ class Payment(models.Model):
     
     def __str__(self):
         return f"{self.order_id} - {self.status}"
-    
-    def save(self, *args, **kwargs):
-        super().save(*args, **kwargs) 
-
-   
-        for booking in self.bookings.all():
-            booking.is_paid = True
-            booking.save(update_fields=["is_paid"])

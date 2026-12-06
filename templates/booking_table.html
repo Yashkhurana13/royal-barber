@@ -9,7 +9,6 @@
           <th>Date</th>
           <th>Slot</th>
           <th>Status</th>
-          <th>Payment</th>
           <th>Actions</th>
         </tr>
       </thead>
@@ -19,19 +18,18 @@
             <td>{{ booking.user_name }}</td>
             <td>{{ booking.user }}</td>
             <td>{{ booking.service.name }}</td>
-            <td>{{ booking.staff.user.get_full_name|default:booking.staff.user.username|default:booking.staff.name }}</td>
+            <td>{{ booking.staff|default:"Unassigned" }}</td>
             <td>{{ booking.date }}</td>
             <td>{{ booking.slot }}</td>
-            <td><span class="badge {{ booking.status }}">{{ booking.get_status_display }}</span></td>
-            <td><span class="badge {{booking.payment_status}}">{{booking.payment_status}}</span></td>
+            <td><span class="badge {{ booking.state }}">{{ booking.display_status }}</span></td>
             <td>
-              {% if booking.status == "upcoming" or booking.status == "pending" %}
+              {% if booking.state == "confirmed" %}
                 <a href="{% url 'update_booking_status' booking.id 'completed' %}" class="btn btn-success">Complete</a>
-                <a href="{% url 'update_booking_status' booking.id 'canceled' %}" class="btn btn-danger">Cancel</a>
-              {% elif booking.status == "completed" %}
+                <a href="{% url 'update_booking_status' booking.id 'cancelled' %}" class="btn btn-danger">Cancel</a>
+              {% elif booking.state == "completed" %}
                 <span class="badge completed">Completed</span>
-              {% elif booking.status == "canceled" %}
-                <span class="badge canceled">Canceled</span>
+              {% elif booking.state == "cancelled" %}
+                <span class="badge cancelled">Cancelled</span>
               {% endif %}
             </td>
           </tr>

@@ -39,12 +39,11 @@
           {% if slot_status %}
             {% for s in slot_status %}
             <button
-              class="time-slot {% if not s.available %}is-disabled{% endif %}"
-              {% if not s.available %}disabled aria-disabled="true"{% endif %}
+              class="time-slot"
               data-time="{{ s.time|time:'H:i' }}"
               type="button">
               {{ s.time|time:"h:i A" }}
-              {% if s.available and s.remaining <= 2 %}
+              {% if s.remaining <= 2 %}
                 <span class="badge">{{ s.remaining }} left</span>
               {% endif %}
             </button>
@@ -85,6 +84,7 @@
       
 
       <h3 class="bill-title">Bill Details</h3>
+      <p>Selected slots are held for 10 minutes while you pay.</p>
 
       <div class="bill-items">
         
@@ -426,7 +426,7 @@ async function openPayment(paymentData) {
 
         const data = await res.json();
         if (!data || !data.success || !Array.isArray(data.booking_ids) || data.booking_ids.length === 0) {
-          showError('Booking failed');
+          showError(data.error || 'Booking failed');
           bookBtn.disabled = false;
           return;
         }

@@ -1,6 +1,9 @@
+import logging
+
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import user_passes_test
 from booking.models import Booking
+from booking.state import BookingState, transition
 from django.utils import timezone
 from django.contrib import messages
 from .forms import ServiceForm, StaffForm
@@ -8,6 +11,8 @@ from datetime import timedelta
 import razorpay
 from payment.models import Payment
 from payment.services import get_razorpay_client
+
+logger = logging.getLogger(__name__)
 
 def is_staff(user):
     return user.is_staff or user.is_superuser
@@ -21,7 +26,7 @@ def dashboard(request):
     todays_bookings = Booking.objects.filter(date=today).order_by('slot')
     upcoming_bookings = Booking.objects.filter(date__gt=today).order_by('date')
 
-    
+
     service_form = ServiceForm()
     staff_form = StaffForm()
 
@@ -69,55 +74,49 @@ def add_staff(request):
 def update_booking_status(request, booking_id, status):
     booking = get_object_or_404(Booking, id=booking_id)
 
-    
-    if booking.status in [Booking.STATUS_COMPLETED, Booking.STATUS_CANCELED]:
+
+    if booking.state != BookingState.CONFIRMED:
         messages.warning(request, "This booking is already finalized and cannot be changed.")
         return redirect("dashboard")
 
-   
-    if status == Booking.STATUS_CANCELED:
-        booking.status = Booking.STATUS_CANCELED
-        booking.is_paid = False   
+
+    if status == BookingState.CANCELLED:
+        transition(booking, BookingState.CANCELLED)
 
         payment = booking.latest_payment()
 
         if payment and payment.status == Payment.STATUS_PAID and payment.payment_id:
             client = get_razorpay_client()
-            amount_paise = int(booking.price * 100)  
+            amount_paise = int(booking.price * 100)
 
             try:
                 refund = client.payment.refund(payment.payment_id, {"amount": amount_paise})
 
-                
-                booking.payment_status = Booking.PAYMENT_REFUND_PENDING
+
+                transition(booking, BookingState.REFUND_PENDING, save=False)
                 booking.refund_id = refund.get("id")
                 booking.refund_amount = booking.price
-                booking.save(update_fields=["payment_status", "refund_id", "refund_amount"])
+                booking.save(update_fields=["state", "refund_id", "refund_amount"])
 
-                
-                
+
+
                 if refund.get("status") in ("processed", "completed", "succeeded"):
-                    booking.is_paid=False
-                    booking.status=Booking.STATUS_CANCELED
-                    booking.payment_status = Booking.PAYMENT_REFUNDED
-                    booking.save(update_fields=["payment_status","is_paid", "status",])
+                    transition(booking, BookingState.REFUNDED)
 
                 messages.success(request, f"Booking canceled. Refund of ₹{booking.price} initiated.")
 
             except razorpay.errors.BadRequestError:
                 messages.error(request, "Refund request failed. Support will assist you.")
-            except Exception as e:
-                messages.error(request, f"Could not initiate refund right now: {str(e)}")
+            except Exception:
+                logger.exception("Could not initiate booking refund", extra={"booking_id": booking.pk})
+                messages.error(request, "Could not initiate refund. Please try again or contact us.")
         else:
-            
-            booking.payment_status = Booking.PAYMENT_NONE
-            booking.save(update_fields=["status", "is_paid", "payment_status"])
+
             messages.success(request, "Booking canceled (no online payment found).")
 
-    
-    elif status == Booking.STATUS_COMPLETED:
-        booking.status = Booking.STATUS_COMPLETED
-        booking.save(update_fields=['status'])
+
+    elif status == BookingState.COMPLETED:
+        transition(booking, BookingState.COMPLETED)
         messages.success(request, "Booking marked as completed.")
 
     return redirect("dashboard")
