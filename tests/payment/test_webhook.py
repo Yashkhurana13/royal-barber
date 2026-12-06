@@ -4,13 +4,15 @@ import pytest
 from django.test import Client
 
 from payment.models import Payment
-from payment.services import create_order, handle_webhook_event
+from payment.services import PaymentError, create_order, handle_webhook_event
 
 
 def captured_event(order_id, payment_id="pay_test"):
     return {
         "event": "payment.captured",
-        "payload": {"payment": {"entity": {"id": payment_id, "order_id": order_id}}},
+        "payload": {"payment": {"entity": {
+            "id": payment_id, "order_id": order_id, "status": "captured", "amount": 19900, "currency": "INR",
+        }}},
     }
 
 
@@ -214,3 +216,87 @@ def test_webhook_refund_failure_is_retried_without_leaking_errors(client, custom
         "/payments/webhook/", captured_event(payment.order_id), content_type="application/json",
         HTTP_X_RAZORPAY_SIGNATURE="signed",
     ).status_code == 200
+
+
+def test_duplicate_order_capture_is_refunded_and_acknowledged(client, customer, make_booking, fake_gateway):
+    booking = make_booking()
+    payment = create_order(customer, [booking.pk])
+    # A legacy duplicate order has already confirmed the same booking.
+    winner = Payment.objects.create(
+        user=customer, order_id="order_winner", payment_id="pay_winner", amount="199", status="paid",
+    )
+    winner.bookings.add(booking)
+    booking.state = "confirmed"
+    booking.save(update_fields=["state"])
+
+    for _ in range(2):
+        response = client.post(
+            "/payments/webhook/", captured_event(payment.order_id), content_type="application/json",
+            HTTP_X_RAZORPAY_SIGNATURE="signed",
+        )
+        assert response.status_code == 200
+    payment.refresh_from_db()
+    winner.refresh_from_db()
+    booking.refresh_from_db()
+    assert payment.payment_id == "pay_test"
+    assert payment.refund_amount == 199
+    assert payment.status == "refunded"
+    assert winner.status == "paid"
+    assert booking.state == "confirmed"
+    assert len([call for call in fake_gateway.calls if call[0] == "refund"]) == 1
+
+
+def test_refund_processed_matches_payment_refund_id(customer, make_booking, fake_gateway):
+    booking = make_booking(state="expired")
+    payment = Payment.objects.create(
+        user=customer, order_id="order_full_refund", amount="199", status="refund_pending", refund_id="rfnd_full",
+    )
+    payment.bookings.add(booking)
+    other = Payment.objects.create(
+        user=customer, order_id="order_other", amount="199", status="refund_pending", refund_id="rfnd_other",
+    )
+    for _ in range(2):
+        handle_webhook_event(refund_event("rfnd_full"))
+    payment.refresh_from_db()
+    other.refresh_from_db()
+    booking.refresh_from_db()
+    assert payment.status == "refunded"
+    assert other.status == "refund_pending"
+    assert booking.state == "expired"
+    assert fake_gateway.calls == []
+
+
+@pytest.mark.parametrize("field,value", [
+    ("amount", 1), ("amount", None), ("currency", "USD"), ("currency", None),
+    ("order_id", "order_wrong"), ("status", "authorized"),
+])
+def test_captured_webhook_rejects_mismatched_entity(customer, make_booking, fake_gateway, field, value):
+    booking = make_booking()
+    payment = create_order(customer, [booking.pk])
+    event = captured_event(payment.order_id)
+    event["payload"]["payment"]["entity"][field] = value
+    with pytest.raises(PaymentError):
+        handle_webhook_event(event)
+    payment.refresh_from_db()
+    booking.refresh_from_db()
+    assert payment.status == "created"
+    assert booking.state == "held"
+
+
+def test_booking_refund_cannot_complete_different_full_order_refund(customer, make_booking, fake_gateway):
+    booking = make_booking(state="refund_pending", refund_id="rfnd_booking")
+    payment = Payment.objects.create(
+        user=customer, order_id="order_full_refund", amount="199",
+        status="refund_pending", refund_id="rfnd_full",
+    )
+    payment.bookings.add(booking)
+
+    handle_webhook_event(refund_event("rfnd_booking"))
+
+    booking.refresh_from_db()
+    payment.refresh_from_db()
+    assert booking.state == "refunded"
+    assert payment.status == "refund_pending"
+    handle_webhook_event(refund_event("rfnd_full"))
+    payment.refresh_from_db()
+    assert payment.status == "refunded"

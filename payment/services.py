@@ -5,7 +5,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 from django.db import connection, transaction
-from django.db.models import F
+from django.db.models import F, Q
 from django.utils import timezone
 
 from booking.models import Booking, Staff
@@ -18,6 +18,8 @@ from .models import Payment
 
 logger = logging.getLogger(__name__)
 EXPIRED_HOLD_MESSAGE = "Your hold expired, so we refunded your payment. Please book again."
+UNAVAILABLE_BOOKINGS_MESSAGE = "These bookings cannot be confirmed, so we refunded your payment. Please book again."
+VERIFICATION_FAILED_MESSAGE = "Payment verification failed. Please try again or contact us."
 
 
 class PaymentError(Exception):
@@ -40,6 +42,17 @@ def create_order(user, booking_ids: list[int]) -> Payment:
             for booking in bookings
         ):
             raise PaymentError("Please choose your own unexpired bookings and try again.")
+        existing = list(Payment.objects.filter(
+            bookings__in=bookings, status__in=[Payment.STATUS_CREATED, Payment.STATUS_PAID],
+        ).distinct().prefetch_related("bookings"))
+        if existing:
+            if (
+                len(existing) == 1 and existing[0].status == Payment.STATUS_CREATED
+                and existing[0].user_id == user.pk
+                and {booking.pk for booking in existing[0].bookings.all()} == set(booking_ids)
+            ):
+                return existing[0]
+            raise PaymentError("These bookings already have a payment. Please use the existing order.")
         amount = sum((booking.price for booking in bookings), Decimal("0.00"))
         if amount <= 0:
             raise PaymentError("Invalid booking amount. Please contact us.")
@@ -80,25 +93,48 @@ def _slots_still_free(bookings, now):
     return True
 
 
-def confirm_payment(order_id: str, payment_id: str, signature: str | None, *, user=None) -> Payment:
-    with transaction.atomic():
-        if connection.vendor == "sqlite":
-            # SQLite ignores row locks. Take its writer lock before reads or refunds.
-            Payment.objects.filter(order_id=order_id).update(status=F("status"))
-        # Share the allocator's staff locks before locking bookings.
-        list(Staff.objects.order_by("pk").select_for_update().values_list("pk", flat=True))
-        try:
-            payment = Payment.objects.select_for_update().get(order_id=order_id)
-        except Payment.DoesNotExist as exc:
-            raise PaymentError("Payment record not found.") from exc
+def _lock_payment(order_id):
+    if connection.vendor == "sqlite":
+        # SQLite ignores row locks. Take its writer lock before reads or refunds.
+        Payment.objects.filter(order_id=order_id).update(status=F("status"))
+    # Share the allocator's staff locks before locking bookings.
+    list(Staff.objects.order_by("pk").select_for_update().values_list("pk", flat=True))
+    try:
+        return Payment.objects.select_for_update().get(order_id=order_id)
+    except Payment.DoesNotExist as exc:
+        raise PaymentError("Payment record not found.") from exc
+
+
+def _check_capture(payment, payment_id, entity, *, browser):
+    if (
+        not isinstance(entity, dict) or entity.get("id") != payment_id
+        or entity.get("order_id") != payment.order_id
+        or type(entity.get("amount")) is not int or entity["amount"] != int(payment.amount * 100)
+        or entity.get("currency") != "INR"
+    ):
+        raise PaymentError(VERIFICATION_FAILED_MESSAGE)
+    if browser and entity.get("status") == "authorized":
+        raise PaymentError("Payment received and being processed. Your booking will be confirmed shortly.")
+    if entity.get("status") != "captured":
+        raise PaymentError(VERIFICATION_FAILED_MESSAGE)
+
+
+def confirm_payment(
+    order_id: str, payment_id: str, signature: str | None, *, user=None, payment_entity=None,
+) -> Payment:
+    with transaction.atomic(durable=True):
+        payment = _lock_payment(order_id)
         if user is not None and payment.user_id != user.pk:
             raise PaymentError("Payment record not found.")
         if signature is not None:
             try:
                 gateway.get_gateway().verify_payment_signature(order_id, payment_id, signature)
+                payment_entity = gateway.get_gateway().fetch_payment(payment_id)
             except gateway.GatewayError as exc:
                 logger.exception("Could not verify payment signature", extra={"order_id": order_id})
-                raise PaymentError("Payment verification failed. Please try again or contact us.") from exc
+                raise PaymentError(VERIFICATION_FAILED_MESSAGE) from exc
+        if signature is not None or payment_entity is not None:
+            _check_capture(payment, payment_id, payment_entity, browser=signature is not None)
         if payment.payment_id and payment.payment_id != payment_id:
             raise PaymentError("Payment details do not match this order.")
         bookings = list(payment.bookings.select_for_update(of=("self",)).select_related("service").order_by("pk"))
@@ -109,35 +145,47 @@ def confirm_payment(order_id: str, payment_id: str, signature: str | None, *, us
         if payment.status in {Payment.STATUS_PAID, Payment.STATUS_REFUND_PENDING}:
             return payment
 
+        unavailable = not bookings or any(
+            booking.state not in {BookingState.HELD, BookingState.EXPIRED} for booking in bookings
+        )
         hold_expired = any(booking.state == BookingState.EXPIRED for booking in bookings)
         now = timezone.now()
         past_due = any(
             booking.hold_expires_at is None or booking.hold_expires_at <= now for booking in bookings
         )
-        if not hold_expired and past_due:
+        if not unavailable and not hold_expired and past_due:
             hold_expired = not _slots_still_free(bookings, now)
-        if hold_expired:
-            try:
-                refund = gateway.get_gateway().refund(payment_id, int(payment.amount * 100))
-            except gateway.GatewayError as exc:
-                logger.exception("Could not refund expired hold", extra={"order_id": order_id})
-                raise PaymentError("Payment could not be refunded. Please try again or contact us.") from exc
-            payment.status = Payment.STATUS_REFUNDED
-            payment.refund_id = refund["id"]
-            payment.refund_amount = payment.amount
-        else:
-            if not bookings or any(booking.state != BookingState.HELD for booking in bookings):
-                raise PaymentError("These bookings cannot be confirmed. Please contact us.")
+        payment.payment_id = payment_id
+        payment.signature = signature
+        if not unavailable and not hold_expired and not payment.refund_idempotency_key:
             for booking in bookings:
                 transition(booking, BookingState.CONFIRMED)
             payment.status = Payment.STATUS_PAID
-        payment.payment_id = payment_id
-        payment.signature = signature
-        payment.save(update_fields=["payment_id", "signature", "status", "refund_id", "refund_amount", "updated_at"])
-    # Raising outside atomic preserves the successful refund before reporting it.
-    if hold_expired:
-        raise PaymentError(EXPIRED_HOLD_MESSAGE)
-    return payment
+            payment.save(update_fields=["payment_id", "signature", "status", "updated_at"])
+            return payment
+        if not payment.refund_idempotency_key:
+            payment.refund_idempotency_key = uuid4().hex
+        # Record the capture and commit the key before attempting its refund.
+        payment.save(update_fields=["payment_id", "signature", "refund_idempotency_key", "updated_at"])
+
+    with transaction.atomic():
+        payment = _lock_payment(order_id)
+        if payment.status not in {Payment.STATUS_PAID, Payment.STATUS_REFUND_PENDING, Payment.STATUS_REFUNDED}:
+            try:
+                refund = gateway.get_gateway().refund(
+                    payment_id, int(payment.amount * 100), payment.refund_idempotency_key,
+                )
+            except gateway.GatewayError as exc:
+                logger.exception("Could not refund unconfirmable payment", extra={"order_id": order_id})
+                raise PaymentError("Payment could not be refunded. Please try again or contact us.") from exc
+            payment.status = (
+                Payment.STATUS_REFUNDED if refund.get("status") == "processed" else Payment.STATUS_REFUND_PENDING
+            )
+            payment.refund_id = refund["id"]
+            payment.refund_amount = payment.amount
+            payment.save(update_fields=["status", "refund_id", "refund_amount", "updated_at"])
+    # Raising outside atomic preserves the refund before reporting it.
+    raise PaymentError(UNAVAILABLE_BOOKINGS_MESSAGE if unavailable else EXPIRED_HOLD_MESSAGE)
 
 
 def handle_webhook_event(event: dict) -> None:
@@ -155,21 +203,28 @@ def handle_webhook_event(event: dict) -> None:
         raise PaymentError("Invalid webhook data.") from exc
     if kind == "payment":
         try:
-            confirm_payment(order_id, entity_id, signature=None)
+            confirm_payment(order_id, entity_id, signature=None, payment_entity=entity)
         except PaymentError as exc:
             # The refund is already durable; acknowledge this capture and its retries.
-            if exc.user_message != EXPIRED_HOLD_MESSAGE:
+            if exc.user_message not in {EXPIRED_HOLD_MESSAGE, UNAVAILABLE_BOOKINGS_MESSAGE}:
                 raise
         return
 
     with transaction.atomic():
         payment_ids = Payment.objects.filter(bookings__refund_id=entity_id).values("pk")
-        payments = list(Payment.objects.filter(pk__in=payment_ids).order_by("pk").select_for_update())
+        payments = list(Payment.objects.filter(
+            Q(pk__in=payment_ids) | Q(refund_id=entity_id),
+        ).order_by("pk").select_for_update())
         bookings = Booking.objects.filter(refund_id=entity_id).order_by("pk").select_for_update()
         for booking in bookings:
             if booking.state == BookingState.REFUND_PENDING:
                 transition(booking, BookingState.REFUNDED)
         for payment in payments:
-            if payment.bookings.exists() and not payment.bookings.exclude(state=BookingState.REFUNDED).exists():
+            if (
+                payment.refund_id == entity_id and payment.status == Payment.STATUS_REFUND_PENDING
+            ) or (
+                not payment.refund_id and payment.bookings.exists()
+                and not payment.bookings.exclude(state=BookingState.REFUNDED).exists()
+            ):
                 payment.status = Payment.STATUS_REFUNDED
                 payment.save(update_fields=["status", "updated_at"])
