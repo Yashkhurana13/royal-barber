@@ -80,8 +80,8 @@ def test_only_processed_refund_marks_refunded(
 ):
     refund = fake_gateway.refund
 
-    def refund_with_status(payment_id, amount_paise, idempotency_key):
-        response = refund(payment_id, amount_paise, idempotency_key)
+    def refund_with_status(payment_id, amount_paise, idempotency_key, notes=None):
+        response = refund(payment_id, amount_paise, idempotency_key, notes=notes)
         return {**response, "status": status}
 
     monkeypatch.setattr(fake_gateway, "refund", refund_with_status)
@@ -193,6 +193,19 @@ def test_complete_booking_marks_confirmed_booking_completed(booking, paid_paymen
     assert fake_gateway.calls == []
 
 
+def test_complete_booking_refuses_unknown_refund_outcome(booking, paid_payment, fake_gateway):
+    fake_gateway.fail_refund = True
+    with pytest.raises(RefundFailed):
+        cancel_booking(booking, by_manager=True)
+
+    with pytest.raises(CancelNotAllowed, match="A refund for this booking is in progress"):
+        complete_booking(booking)
+
+    booking.refresh_from_db()
+    assert booking.state == "confirmed"
+    assert booking.refund_idempotency_key
+
+
 @pytest.mark.parametrize("state", ["held", "completed", "expired", "cancelled", "refund_pending", "refunded"])
 def test_only_confirmed_bookings_can_be_completed(booking, state, fake_gateway):
     Booking.objects.filter(pk=booking.pk).update(state=state)
@@ -214,9 +227,9 @@ def test_cancel_retry_reuses_committed_refund_key(booking, paid_payment, fake_ga
     refund = fake_gateway.refund
     keys = []
 
-    def refund_then_timeout(payment_id, amount_paise, idempotency_key=None):
+    def refund_then_timeout(payment_id, amount_paise, idempotency_key=None, notes=None):
         keys.append(idempotency_key)
-        result = refund(payment_id, amount_paise, idempotency_key) if idempotency_key else refund(payment_id, amount_paise)
+        result = refund(payment_id, amount_paise, idempotency_key, notes=notes)
         if len(keys) == 1:
             raise GatewayError("Response lost")
         return result

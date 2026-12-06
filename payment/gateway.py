@@ -56,10 +56,15 @@ class RazorpayGateway:
         except Exception as exc:
             raise GatewayError("Could not fetch payment.") from exc
 
-    def refund(self, payment_id: str, amount_paise: int, idempotency_key: str = "") -> dict:
+    def refund(
+        self, payment_id: str, amount_paise: int, idempotency_key: str = "", notes: dict | None = None,
+    ) -> dict:
+        body = {"amount": amount_paise}
+        if notes is not None:
+            body["notes"] = notes
         try:
             return self.client.payment.refund(
-                payment_id, {"amount": amount_paise},
+                payment_id, body,
                 headers={"X-Refund-Idempotency": idempotency_key},
             )
         except Exception as exc:

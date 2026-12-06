@@ -22,6 +22,21 @@ def test_refund_idempotency_header_reaches_sdk_request(monkeypatch):
     assert options["headers"]["X-Refund-Idempotency"] == "refund-key"
 
 
+def test_refund_notes_reach_sdk_request(monkeypatch):
+    gateway = RazorpayGateway()
+    requests = []
+
+    def request(method, path, **options):
+        requests.append(options)
+        return {"id": "rfnd_test", "status": "processed"}
+
+    monkeypatch.setattr(gateway.client, "request", request)
+    notes = {"idempotency_key": "refund-key", "booking_id": 123}
+    gateway.refund("pay_test", 19900, "refund-key", notes=notes)
+
+    assert json.loads(requests[0]["data"]) == {"amount": 19900, "notes": notes}
+
+
 def test_fetch_payment_uses_sdk_and_wraps_errors(monkeypatch):
     gateway = RazorpayGateway()
     requests = []

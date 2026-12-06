@@ -88,6 +88,8 @@ def complete_booking(request, booking_id):
     booking = get_object_or_404(Booking, id=booking_id)
     try:
         refunds.complete_booking(booking)
+    except refunds.CancelNotAllowed as exc:
+        messages.error(request, str(exc))
     except IllegalTransition:
         logger.warning("Booking completion not allowed", extra={"booking_id": booking.pk})
         messages.error(request, "This booking is already finalized and cannot be changed.")
