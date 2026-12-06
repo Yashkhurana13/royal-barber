@@ -26,11 +26,6 @@ class PaymentError(Exception):
         super().__init__(user_message)
 
 
-def get_razorpay_client():
-    """Compatibility for cancellation views until they use payment.refunds."""
-    return gateway.get_gateway().client
-
-
 def create_order(user, booking_ids: list[int]) -> Payment:
     if not isinstance(booking_ids, list) or not booking_ids or any(
         type(pk) is not int or pk <= 0 for pk in booking_ids

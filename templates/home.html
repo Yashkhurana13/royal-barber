@@ -259,7 +259,7 @@
             <a href="#services" class="cta-button">Book Now</a>
         </div>
         <div class="hero-image">
-            <img src="/media/services/banner.jpg" alt="Salon Interior">
+            <img src="{% static 'images/hero.jpg' %}" alt="Salon Interior">
         </div>
     </section>
     
@@ -270,11 +270,7 @@
           <div class="services-grid">
             {% for service in services %}
               <div class="service-card" data-service-id="{{ service.id }}">
-                {% if service.image %}
-                  <img src="{{ service.image.url }}" alt="{{ service.name }}">
-                {% else %}
-                  <img src="{% static 'images/default.jpeg' %}" alt="{{ service.name }}">
-                {% endif %}
+                <img src="{{ service.image_url }}" alt="{{ service.name }}">
                 <div class="service-info">
                   <h3>{{ service.name }}</h3>
                   <p>{{ service.description }}</p>

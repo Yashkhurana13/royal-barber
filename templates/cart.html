@@ -90,7 +90,7 @@
         
         {% for item in cart_items %}
           <div class="bill-item">
-            <div class="avatar" >👤</div>
+            <img class="avatar" src="{{ item.service.image_url }}" alt="{{ item.service.name }}" style="object-fit:cover;">
             <div class="info">
               <div class="meta">{{ item.service.category|default:"Service" }}</div>
               <div class="name">{{ item.service.name }}</div>
