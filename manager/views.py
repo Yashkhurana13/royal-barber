@@ -1,23 +1,22 @@
 import logging
-
-from django.shortcuts import render, redirect, get_object_or_404
-from django.contrib.auth.decorators import user_passes_test
-from booking.models import Booking
-from booking.state import BookingState, transition
-from django.utils import timezone
-from django.contrib import messages
-from .forms import ServiceForm, StaffForm
 from datetime import timedelta
-import razorpay
-from payment.models import Payment
-from payment.services import get_razorpay_client
+
+from django.contrib import messages
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from booking.models import Booking
+from booking.state import IllegalTransition
+from payment import refunds
+
+from .decorators import staff_required
+from .forms import ServiceForm, StaffForm
 
 logger = logging.getLogger(__name__)
 
-def is_staff(user):
-    return user.is_staff or user.is_superuser
 
-@user_passes_test(is_staff)
+@staff_required
 def dashboard(request):
     today = timezone.localdate()
     two_days_ago = today - timedelta(days=2)
@@ -25,7 +24,6 @@ def dashboard(request):
     past_bookings = Booking.objects.filter(date__gte=two_days_ago, date__lt=today).order_by('-date')[:15]
     todays_bookings = Booking.objects.filter(date=today).order_by('slot')
     upcoming_bookings = Booking.objects.filter(date__gt=today).order_by('date')
-
 
     service_form = ServiceForm()
     staff_form = StaffForm()
@@ -40,84 +38,59 @@ def dashboard(request):
     return render(request, 'admin.html', context)
 
 
+@staff_required
+@require_POST
 def add_service(request):
-    if request.method == 'POST':
-        form = ServiceForm(request.POST, request.FILES)
-        if form.is_valid():
-            form.save()
-            messages.success(request, 'Service added successfully!')
-        else:
-            messages.error(request, 'Error adding service.')
+    form = ServiceForm(request.POST, request.FILES)
+    if form.is_valid():
+        form.save()
+        messages.success(request, 'Service added successfully!')
+    else:
+        messages.error(request, 'Error adding service.')
     return redirect('dashboard')
 
 
+@staff_required
+@require_POST
 def add_staff(request):
-    if request.method == 'POST':
-        form = StaffForm(request.POST)
-        if form.is_valid():
-            form.save()
-            messages.success(request, 'Staff added successfully!')
-        else:
-            messages.error(request, 'Error adding staff.')
+    form = StaffForm(request.POST)
+    if form.is_valid():
+        form.save()
+        messages.success(request, 'Staff added successfully!')
+    else:
+        messages.error(request, 'Error adding staff.')
     return redirect('dashboard')
 
 
-
-
-
-
-
-
-
-
-@user_passes_test(lambda u: u.is_staff)
-def update_booking_status(request, booking_id, status):
+@staff_required
+@require_POST
+def cancel_booking(request, booking_id):
     booking = get_object_or_404(Booking, id=booking_id)
-
-
-    if booking.state != BookingState.CONFIRMED:
-        messages.warning(request, "This booking is already finalized and cannot be changed.")
-        return redirect("dashboard")
-
-
-    if status == BookingState.CANCELLED:
-        transition(booking, BookingState.CANCELLED)
-
-        payment = booking.latest_payment()
-
-        if payment and payment.status == Payment.STATUS_PAID and payment.payment_id:
-            client = get_razorpay_client()
-            amount_paise = int(booking.price * 100)
-
-            try:
-                refund = client.payment.refund(payment.payment_id, {"amount": amount_paise})
-
-
-                transition(booking, BookingState.REFUND_PENDING, save=False)
-                booking.refund_id = refund.get("id")
-                booking.refund_amount = booking.price
-                booking.save(update_fields=["state", "refund_id", "refund_amount"])
-
-
-
-                if refund.get("status") in ("processed", "completed", "succeeded"):
-                    transition(booking, BookingState.REFUNDED)
-
-                messages.success(request, f"Booking canceled. Refund of ₹{booking.price} initiated.")
-
-            except razorpay.errors.BadRequestError:
-                messages.error(request, "Refund request failed. Support will assist you.")
-            except Exception:
-                logger.exception("Could not initiate booking refund", extra={"booking_id": booking.pk})
-                messages.error(request, "Could not initiate refund. Please try again or contact us.")
+    try:
+        result = refunds.cancel_booking(booking, by_manager=True)
+    except refunds.CancelNotAllowed:
+        logger.warning("Booking cancellation not allowed", extra={"booking_id": booking.pk})
+        messages.error(request, "This booking can no longer be cancelled online.")
+    except refunds.RefundFailed:
+        logger.exception("Could not initiate booking refund", extra={"booking_id": booking.pk})
+        messages.error(request, "Refund could not be started. Please try again or contact us.")
+    else:
+        if result.refund_issued:
+            messages.success(request, f"Booking cancelled. Refund of ₹{result.amount} initiated.")
         else:
-
-            messages.success(request, "Booking canceled (no online payment found).")
-
-
-    elif status == BookingState.COMPLETED:
-        transition(booking, BookingState.COMPLETED)
-        messages.success(request, "Booking marked as completed.")
-
+            messages.success(request, "Booking cancelled (no online payment found).")
     return redirect("dashboard")
 
+
+@staff_required
+@require_POST
+def complete_booking(request, booking_id):
+    booking = get_object_or_404(Booking, id=booking_id)
+    try:
+        refunds.complete_booking(booking)
+    except IllegalTransition:
+        logger.warning("Booking completion not allowed", extra={"booking_id": booking.pk})
+        messages.error(request, "This booking is already finalized and cannot be changed.")
+    else:
+        messages.success(request, "Booking marked as completed.")
+    return redirect("dashboard")
