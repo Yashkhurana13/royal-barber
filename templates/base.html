@@ -286,6 +286,31 @@
   color: #fff;
 }
 
+.demo-banner {
+  position: relative;
+  z-index: 1001;
+  margin-top: 78px;
+  padding: 14px 20px;
+  background: #15120d;
+  color: #f5e7bb;
+  border-bottom: 1px solid #8c722d;
+  text-align: center;
+  font-size: .9rem;
+}
+.demo-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 10px; }
+.demo-actions button {
+  padding: 8px 18px;
+  border: 1px solid #d4af37;
+  border-radius: 24px;
+  background: #d4af37;
+  color: #15120d;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.demo-actions button:hover { background: #f5d76e; }
+.demo-actions button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+
 </style>
     {% block css %}{% endblock %}
 </head>
@@ -331,6 +356,21 @@
             </div>
         </nav>
     </header>
+    {% if DEMO_MODE %}
+    <aside class="demo-banner" aria-label="Demo information">
+      <p>Demo site · Payments use Razorpay test mode: card 4111 1111 1111 1111, any future expiry, any CVV, or UPI success@razorpay · Data resets when the server restarts</p>
+      <div class="demo-actions">
+        <form method="post" action="{% url 'demo_login' 'customer' %}">
+          {% csrf_token %}
+          <button type="submit">Try as customer</button>
+        </form>
+        <form method="post" action="{% url 'demo_login' 'manager' %}">
+          {% csrf_token %}
+          <button type="submit">Try as manager</button>
+        </form>
+      </div>
+    </aside>
+    {% endif %}
     {% if messages %}
   <div class="flash-wrap">
     {% for message in messages %}

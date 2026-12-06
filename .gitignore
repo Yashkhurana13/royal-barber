@@ -10,6 +10,7 @@ db.sqlite3
 
 
 .venv/
+.claude/
 .pytest_cache/
 .ruff_cache/
 

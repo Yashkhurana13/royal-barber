@@ -7,7 +7,11 @@ from django.db.migrations.executor import MigrationExecutor
 
 @pytest.mark.django_db(transaction=True)
 def test_legacy_booking_rows_migrate_without_losing_refunds():
-    old_target = [("booking", "0006_alter_booking_payment_status")]
+    # Rewind the service table too, matching the historical Service model below.
+    old_target = [
+        ("booking", "0006_alter_booking_payment_status"),
+        ("dashboard", "0002_alter_service_description"),
+    ]
     executor = MigrationExecutor(connection)
     latest = executor.loader.graph.leaf_nodes()
     executor.migrate(old_target)
