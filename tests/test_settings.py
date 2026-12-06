@@ -13,7 +13,7 @@ def reload_settings(monkeypatch):
 
     def load(**env):
         for key in ("DJANGO_DEBUG", "DJANGO_SECRET_KEY", "DATABASE_URL", "DEMO_MODE",
-                    "OTP_BACKEND", "CSRF_TRUSTED_ORIGINS"):
+                    "OTP_BACKEND", "DJANGO_ALLOWED_HOSTS", "CSRF_TRUSTED_ORIGINS"):
             monkeypatch.delenv(key, raising=False)
         for key, value in env.items():
             monkeypatch.setenv(key, value)
@@ -82,3 +82,16 @@ def test_demo_otp_backend_allowed_in_production_demo(reload_settings):
     )
     assert result["OTP_BACKEND"] == "demo"
     assert result["DEMO_MODE"] is True
+
+
+@pytest.mark.parametrize("separator", [",", ", "])
+def test_render_custom_domain_settings(reload_settings, separator):
+    result = reload_settings(
+        DJANGO_SECRET_KEY="test-key",
+        DJANGO_ALLOWED_HOSTS=separator.join([".onrender.com", "royalbarber.yashkhurana.dev"]),
+        CSRF_TRUSTED_ORIGINS=separator.join([
+            "https://*.onrender.com", "https://royalbarber.yashkhurana.dev",
+        ]),
+    )
+    assert "royalbarber.yashkhurana.dev" in result["ALLOWED_HOSTS"]
+    assert "https://royalbarber.yashkhurana.dev" in result["CSRF_TRUSTED_ORIGINS"]

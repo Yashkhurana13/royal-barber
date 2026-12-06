@@ -2,6 +2,8 @@
 
 A booking platform for a barber salon. Customers pick a service and a time slot, sign in with an OTP, pay online with Razorpay, and get help from an AI assistant. The salon manages bookings, services and refunds from its own dashboard.
 
+**Live demo:** https://royalbarber.yashkhurana.dev — click *Try as customer* or *Try as manager*. Payments run in Razorpay test mode. The free server sleeps when idle, so the first load can take about a minute.
+
 ![Home page with the hero and the demo banner](docs/screenshots/home.jpg)
 
 | Services | Pick a time (free chairs per slot) |
@@ -96,5 +98,4 @@ payments, refunds, OTPs, manager permissions, assistant fallbacks and demo mode.
 
 ## Status
 
-Demo setup and automated tests are included. The live URL will be added after
-deployment.
+Demo setup and automated tests are included. Deployed on Render's free plan at https://royalbarber.yashkhurana.dev; demo data is reseeded on every start.

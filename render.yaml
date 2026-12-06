@@ -17,9 +17,9 @@ services:
       - key: DJANGO_SECRET_KEY
         generateValue: true
       - key: DJANGO_ALLOWED_HOSTS
-        value: .onrender.com
+        value: ".onrender.com,royalbarber.yashkhurana.dev"
       - key: CSRF_TRUSTED_ORIGINS
-        value: https://*.onrender.com
+        value: "https://*.onrender.com,https://royalbarber.yashkhurana.dev"
       - key: RAZORPAY_KEY_ID
         sync: false
       - key: RAZORPAY_KEY_SECRET
