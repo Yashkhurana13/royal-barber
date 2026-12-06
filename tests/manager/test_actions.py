@@ -73,6 +73,25 @@ def test_manager_can_complete_confirmed_booking(client, manager_user, booking, p
     assert fake_gateway.calls == []
 
 
+def test_manager_cannot_complete_until_unknown_refund_is_finished(
+    client, manager_user, booking, paid_payment, fake_gateway,
+):
+    client.force_login(manager_user)
+    fake_gateway.fail_refund = True
+    client.post(f"/dashboard/booking/{booking.pk}/cancel/")
+
+    response = client.post(f"/dashboard/booking/{booking.pk}/complete/", follow=True)
+
+    assert response.status_code == 200
+    assert b"A refund for this booking is in progress. Retry the cancellation to finish it." in response.content
+    booking.refresh_from_db()
+    assert booking.state == "confirmed"
+    fake_gateway.fail_refund = False
+    client.post(f"/dashboard/booking/{booking.pk}/cancel/")
+    booking.refresh_from_db()
+    assert booking.state == "refunded"
+
+
 def test_manager_refund_failure_is_atomic_and_shows_generic_message(
     client, manager_user, booking, paid_payment, fake_gateway, caplog,
 ):

@@ -148,8 +148,11 @@ def confirm_payment(
         unavailable = not bookings or any(
             booking.state not in {BookingState.HELD, BookingState.EXPIRED} for booking in bookings
         )
-        hold_expired = any(booking.state == BookingState.EXPIRED for booking in bookings)
         now = timezone.now()
+        hold_expired = any(
+            booking.state == BookingState.EXPIRED or booking.scheduled_datetime() <= now
+            for booking in bookings
+        )
         past_due = any(
             booking.hold_expires_at is None or booking.hold_expires_at <= now for booking in bookings
         )
@@ -174,6 +177,7 @@ def confirm_payment(
             try:
                 refund = gateway.get_gateway().refund(
                     payment_id, int(payment.amount * 100), payment.refund_idempotency_key,
+                    notes={"idempotency_key": payment.refund_idempotency_key, "payment_id": payment.pk},
                 )
             except gateway.GatewayError as exc:
                 logger.exception("Could not refund unconfirmable payment", extra={"order_id": order_id})
@@ -211,19 +215,45 @@ def handle_webhook_event(event: dict) -> None:
         return
 
     with transaction.atomic():
-        payment_ids = Payment.objects.filter(bookings__refund_id=entity_id).values("pk")
+        booking_match = Q(refund_id=entity_id)
+        payment_match = Q(refund_id=entity_id)
+        refund_key = None
+        if not Booking.objects.filter(booking_match).exists() and not Payment.objects.filter(payment_match).exists():
+            notes = entity.get("notes")
+            refund_key = notes.get("idempotency_key") if isinstance(notes, dict) else None
+            if not isinstance(refund_key, str) or not refund_key:
+                return
+            booking_match = Q(refund_idempotency_key=refund_key)
+            payment_match = Q(refund_idempotency_key=refund_key)
+        payment_ids = Payment.objects.filter(bookings__in=Booking.objects.filter(booking_match)).values("pk")
         payments = list(Payment.objects.filter(
-            Q(pk__in=payment_ids) | Q(refund_id=entity_id),
+            Q(pk__in=payment_ids) | payment_match,
         ).order_by("pk").select_for_update())
-        bookings = Booking.objects.filter(refund_id=entity_id).order_by("pk").select_for_update()
+        bookings = list(Booking.objects.filter(booking_match).order_by("pk").select_for_update())
+        refund_amount = None
+        if refund_key and (bookings or payments):
+            if type(entity.get("amount")) is not int or entity["amount"] <= 0:
+                raise PaymentError("Invalid webhook data.")
+            refund_amount = Decimal(entity["amount"]) / 100
         for booking in bookings:
+            if refund_key and booking.state == BookingState.CONFIRMED:
+                booking.refund_id = entity_id
+                booking.refund_amount = refund_amount
+                transition(booking, BookingState.CANCELLED, save=False)
+                transition(booking, BookingState.REFUND_PENDING, save=False)
+                booking.save(update_fields=["state", "refund_id", "refund_amount"])
             if booking.state == BookingState.REFUND_PENDING:
                 transition(booking, BookingState.REFUNDED)
         for payment in payments:
-            if (
+            if refund_key and payment.refund_idempotency_key == refund_key:
+                payment.refund_id = entity_id
+                payment.refund_amount = refund_amount
+                payment.status = Payment.STATUS_REFUNDED
+                payment.save(update_fields=["refund_id", "refund_amount", "status", "updated_at"])
+            elif (
                 payment.refund_id == entity_id and payment.status == Payment.STATUS_REFUND_PENDING
             ) or (
-                not payment.refund_id and payment.bookings.exists()
+                payment.status != Payment.STATUS_REFUNDED and not payment.refund_id and payment.bookings.exists()
                 and not payment.bookings.exclude(state=BookingState.REFUNDED).exists()
             ):
                 payment.status = Payment.STATUS_REFUNDED

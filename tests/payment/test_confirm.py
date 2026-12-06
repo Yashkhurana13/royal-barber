@@ -159,6 +159,32 @@ def test_unswept_past_due_hold_confirms_when_slot_still_free(customer, make_book
     assert booking.state == "confirmed"
 
 
+@pytest.mark.parametrize("hold_still_live", [False, True])
+@pytest.mark.parametrize("seconds_after_start", [0, 1])
+def test_capture_at_or_after_appointment_refunds_entire_order(
+    customer, make_booking, fake_gateway, now, time_machine, hold_still_live, seconds_after_start,
+):
+    booking = make_booking(
+        slot=time(9, 5),
+        hold_expires_at=now + timedelta(minutes=10 if hold_still_live else 1),
+    )
+    later = make_booking(slot=time(11), price="50.25")
+    payment = create_order(customer, [booking.pk, later.pk])
+    time_machine.move_to(now + timedelta(minutes=5, seconds=seconds_after_start), tick=False)
+
+    for _ in range(2):
+        with pytest.raises(PaymentError, match="Your hold expired"):
+            confirm_payment(payment.order_id, "pay_test", "signed", user=customer)
+
+    payment.refresh_from_db()
+    booking.refresh_from_db()
+    later.refresh_from_db()
+    assert payment.status == "refunded"
+    assert str(payment.refund_amount) == "249.25"
+    assert booking.state == later.state == "held"
+    assert [call for call in fake_gateway.calls if call[0] == "refund"] == [("refund", "pay_test", 24925)]
+
+
 @pytest.mark.parametrize("replacement_state", ["held", "confirmed", "completed"])
 def test_unswept_past_due_hold_refunds_if_slot_taken(
     customer, other_customer, make_booking, fake_gateway, now, time_machine, replacement_state,
@@ -202,8 +228,8 @@ def test_overlapping_sqlite_callbacks_refund_only_once(customer, make_booking, f
     release_refund = Event()
     refund = fake_gateway.refund
 
-    def slow_refund(*args):
-        result = refund(*args)
+    def slow_refund(*args, **kwargs):
+        result = refund(*args, **kwargs)
         if refund_started.is_set():
             duplicate_refund.set()
         else:
@@ -276,8 +302,8 @@ def test_full_refund_stays_pending_until_processed(
     booking.save(update_fields=["state"])
     refund = fake_gateway.refund
 
-    def pending_refund(*args):
-        return {**refund(*args), "status": refund_status}
+    def pending_refund(*args, **kwargs):
+        return {**refund(*args, **kwargs), "status": refund_status}
 
     monkeypatch.setattr(fake_gateway, "refund", pending_refund)
     with pytest.raises(PaymentError):
@@ -308,7 +334,7 @@ def test_failed_full_refund_retry_reuses_committed_key(
     refund = fake_gateway.refund
     keys = []
 
-    def refund_then_timeout(payment_id, amount_paise, idempotency_key=None):
+    def refund_then_timeout(payment_id, amount_paise, idempotency_key=None, notes=None):
         # The provider accepted the refund before the response was lost.
         if idempotency_key:
             assert UUID(idempotency_key).hex == idempotency_key
@@ -318,7 +344,7 @@ def test_failed_full_refund_retry_reuses_committed_key(
                 )
                 assert cursor.fetchone()[0] == idempotency_key
         keys.append(idempotency_key)
-        result = refund(payment_id, amount_paise, idempotency_key) if idempotency_key else refund(payment_id, amount_paise)
+        result = refund(payment_id, amount_paise, idempotency_key, notes=notes)
         if len(keys) == 1:
             raise GatewayError("Response lost")
         return result

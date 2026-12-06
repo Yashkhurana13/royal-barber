@@ -4,7 +4,9 @@ import pytest
 from django.test import Client
 
 from payment.models import Payment
-from payment.services import PaymentError, create_order, handle_webhook_event
+from payment.gateway import GatewayError
+from payment.refunds import RefundFailed, cancel_booking
+from payment.services import PaymentError, confirm_payment, create_order, handle_webhook_event
 
 
 def captured_event(order_id, payment_id="pay_test"):
@@ -300,3 +302,88 @@ def test_booking_refund_cannot_complete_different_full_order_refund(customer, ma
     handle_webhook_event(refund_event("rfnd_full"))
     payment.refresh_from_db()
     assert payment.status == "refunded"
+
+
+@pytest.mark.parametrize("with_sibling", [False, True])
+def test_lost_booking_refund_response_is_recovered_by_webhook(
+    customer, make_booking, fake_gateway, monkeypatch, with_sibling,
+):
+    booking = make_booking(state="confirmed", price="199.45")
+    sibling = make_booking(state="confirmed", price="398.90") if with_sibling else None
+    payment = Payment.objects.create(
+        user=customer, order_id="order_lost_booking", payment_id="pay_lost_booking",
+        amount="598.35" if with_sibling else "199.45", status="paid",
+    )
+    payment.bookings.set([booking, sibling] if sibling else [booking])
+    refund = fake_gateway.refund
+
+    def refund_then_timeout(*args, **kwargs):
+        refund(*args, **kwargs)
+        raise GatewayError("Response lost")
+
+    monkeypatch.setattr(fake_gateway, "refund", refund_then_timeout)
+    with pytest.raises(RefundFailed):
+        cancel_booking(booking, by_manager=True)
+    booking.refresh_from_db()
+    assert booking.state == "confirmed"
+    assert booking.refund_id is None
+    assert booking.refund_idempotency_key
+
+    event = refund_event("rfnd_test_1")
+    event["payload"]["refund"]["entity"].update({
+        "amount": 19945,
+        "notes": {"idempotency_key": booking.refund_idempotency_key, "booking_id": booking.pk},
+    })
+    for _ in range(2):
+        handle_webhook_event(event)
+    booking.refresh_from_db()
+    payment.refresh_from_db()
+    assert booking.state == "refunded"
+    assert booking.refund_id == "rfnd_test_1"
+    assert str(booking.refund_amount) == "199.45"
+    assert payment.status == ("paid" if sibling else "refunded")
+    assert fake_gateway.refund_notes == [event["payload"]["refund"]["entity"]["notes"]]
+    assert len(fake_gateway.refunds) == 1
+    if sibling:
+        sibling.refresh_from_db()
+        assert sibling.state == "confirmed"
+        assert sibling.refund_id is None
+
+
+@pytest.mark.parametrize("state", ["expired", "confirmed"])
+def test_lost_full_refund_response_is_recovered_by_webhook(
+    customer, make_booking, fake_gateway, monkeypatch, state,
+):
+    booking = make_booking()
+    payment = create_order(customer, [booking.pk])
+    booking.state = state
+    booking.save(update_fields=["state"])
+    refund = fake_gateway.refund
+
+    def refund_then_timeout(*args, **kwargs):
+        refund(*args, **kwargs)
+        raise GatewayError("Response lost")
+
+    monkeypatch.setattr(fake_gateway, "refund", refund_then_timeout)
+    with pytest.raises(PaymentError, match="could not be refunded"):
+        confirm_payment(payment.order_id, "pay_test", None)
+    payment.refresh_from_db()
+    assert payment.status == "created"
+    assert payment.refund_id is None
+    assert payment.refund_idempotency_key
+
+    event = refund_event("rfnd_test_1")
+    event["payload"]["refund"]["entity"].update({
+        "amount": 19900,
+        "notes": {"idempotency_key": payment.refund_idempotency_key, "payment_id": payment.pk},
+    })
+    for _ in range(2):
+        handle_webhook_event(event)
+    payment.refresh_from_db()
+    booking.refresh_from_db()
+    assert payment.status == "refunded"
+    assert payment.refund_id == "rfnd_test_1"
+    assert str(payment.refund_amount) == "199.00"
+    assert booking.state == state
+    assert fake_gateway.refund_notes == [event["payload"]["refund"]["entity"]["notes"]]
+    assert len(fake_gateway.refunds) == 1

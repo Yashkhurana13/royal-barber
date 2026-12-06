@@ -10,6 +10,7 @@ class FakeGateway:
         self.bad_signature = False
         self.payment_entity = None
         self.refund_idempotency_keys = []
+        self.refund_notes = []
         self.refunds = {}
         self._order_details = {}
         self._payment_orders = {}
@@ -47,9 +48,12 @@ class FakeGateway:
         if self.bad_signature:
             raise SignatureError("Invalid webhook signature.")
 
-    def refund(self, payment_id: str, amount_paise: int, idempotency_key: str = "") -> dict:
+    def refund(
+        self, payment_id: str, amount_paise: int, idempotency_key: str = "", notes: dict | None = None,
+    ) -> dict:
         self.calls.append(("refund", payment_id, amount_paise))
         self.refund_idempotency_keys.append(idempotency_key)
+        self.refund_notes.append(notes.copy() if notes is not None else None)
         if self.fail_refund:
             raise GatewayError("Could not refund payment.")
         if idempotency_key and idempotency_key in self.refunds:

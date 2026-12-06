@@ -58,6 +58,7 @@ def cancel_booking(booking, *, by_manager: bool, now=None) -> CancelResult:
         try:
             refund = gateway.get_gateway().refund(
                 payment.payment_id, int(booking.price * 100), booking.refund_idempotency_key,
+                notes={"idempotency_key": booking.refund_idempotency_key, "booking_id": booking.pk},
             )
         except gateway.GatewayError as exc:
             raise RefundFailed("Could not initiate booking refund.") from exc
@@ -73,4 +74,8 @@ def cancel_booking(booking, *, by_manager: bool, now=None) -> CancelResult:
 def complete_booking(booking) -> None:
     with transaction.atomic():
         booking = Booking.objects.select_for_update().get(pk=booking.pk)
+        if booking.state == BookingState.CONFIRMED and booking.refund_idempotency_key:
+            raise CancelNotAllowed(
+                "A refund for this booking is in progress. Retry the cancellation to finish it."
+            )
         transition(booking, BookingState.COMPLETED)
