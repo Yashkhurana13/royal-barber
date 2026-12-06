@@ -12,3 +12,5 @@ db.sqlite3
 .venv/
 .pytest_cache/
 .ruff_cache/
+
+media/
