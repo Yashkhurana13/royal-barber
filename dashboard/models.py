@@ -1,4 +1,5 @@
 from django.db import models
+from django.templatetags.static import static
 from datetime import timedelta
 
 
@@ -10,8 +11,15 @@ class Service(models.Model):
     name = models.CharField(max_length=100, blank=True, null=True)
     description = models.CharField(max_length=10000, blank=True, null=True)
     image = models.ImageField(upload_to='services/', blank=True, null=True)
+    static_image = models.CharField(max_length=255, blank=True)
     price = models.DecimalField(max_digits=10, default=0.00, decimal_places=2)
     duration = models.DurationField(default=default_duration)
+
+    @property
+    def image_url(self):
+        if self.image:
+            return self.image.url
+        return static(self.static_image or "images/default.jpg")
 
 
     def __str__(self):

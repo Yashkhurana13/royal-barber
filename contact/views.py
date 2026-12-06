@@ -1,10 +1,8 @@
 from django.views.decorators.http import require_POST
-from django.http import JsonResponse, HttpResponseBadRequest
+from django.http import JsonResponse
 from django.core.validators import validate_email
 from django.core.exceptions import ValidationError
 from django.utils.html import strip_tags
-from django.views.decorators.csrf import csrf_exempt  
-from django.shortcuts import render
 from booking.auth import ajax_login_required
 from .models import Contact
 

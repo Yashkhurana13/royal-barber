@@ -1,0 +1,11 @@
+[tool.pytest.ini_options]
+# Root conftest.py sets DJANGO_SETTINGS_MODULE after the test environment.
+# An ini setting would make pytest-django import settings before that bootstrap.
+django_find_project = false
+python_files = ["test_*.py"]
+
+[tool.ruff]
+extend-exclude = ["**/migrations/**"]
+
+[tool.ruff.lint]
+select = ["E9", "F"]

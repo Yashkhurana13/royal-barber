@@ -34,15 +34,8 @@ class Payment(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     refund_id = models.CharField(max_length=255, blank=True, null=True)  
+    refund_idempotency_key = models.CharField(max_length=32, blank=True)
     refund_amount = models.DecimalField(max_digits=10, decimal_places=2, blank=True, null=True)
     
     def __str__(self):
         return f"{self.order_id} - {self.status}"
-    
-    def save(self, *args, **kwargs):
-        super().save(*args, **kwargs) 
-
-   
-        for booking in self.bookings.all():
-            booking.is_paid = True
-            booking.save(update_fields=["is_paid"])

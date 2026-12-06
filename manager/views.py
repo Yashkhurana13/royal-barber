@@ -1,31 +1,62 @@
-from django.shortcuts import render, redirect, get_object_or_404
-from django.contrib.auth.decorators import user_passes_test
-from booking.models import Booking,Staff
-from dashboard.models import Service
-from django.utils import timezone
-from django.contrib import messages
-from .forms import ServiceForm, StaffForm
+import logging
 from datetime import timedelta
 from decimal import Decimal
-import razorpay
+
+from django.contrib import messages
+from django.db.models import Exists, OuterRef
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from booking.models import Booking
+from booking.state import IllegalTransition
+from dashboard.templatetags.rb_format import inr
+from payment import refunds
 from payment.models import Payment
-from payment.services import get_razorpay_client
 
-def is_staff(user):
-    return user.is_staff or user.is_superuser
+from .decorators import staff_required
+from .forms import ServiceForm, StaffForm
 
-@user_passes_test(is_staff)
-def dashboard(request):
+logger = logging.getLogger(__name__)
+
+
+@staff_required
+def dashboard(request, *, service_form=None, staff_form=None):
     today = timezone.localdate()
     two_days_ago = today - timedelta(days=2)
 
-    past_bookings = Booking.objects.filter(date__gte=two_days_ago, date__lt=today).order_by('-date')[:15]
-    todays_bookings = Booking.objects.filter(date=today).order_by('slot')
-    upcoming_bookings = Booking.objects.filter(date__gt=today).order_by('date')
+    # Match the refund service: managers refund the booking price only when
+    # a paid payment with a gateway payment ID exists, regardless of its age.
+    paid_payments = (
+        Payment.objects.filter(bookings=OuterRef('pk'), status=Payment.STATUS_PAID)
+        .exclude(payment_id__isnull=True).exclude(payment_id='')
+    )
+    bookings = Booking.objects.select_related('user', 'service', 'staff__user').annotate(
+        has_online_payment=Exists(paid_payments),
+    )
+    past_bookings = list(bookings.filter(date__gte=two_days_ago, date__lt=today).order_by('-date')[:15])
+    todays_bookings = list(bookings.filter(date=today).order_by('slot'))
+    upcoming_bookings = list(bookings.filter(date__gt=today).order_by('date'))
 
-    
-    service_form = ServiceForm()
-    staff_form = StaffForm()
+    service_form = service_form if service_form is not None else ServiceForm()
+    staff_form = staff_form if staff_form is not None else StaffForm()
+    for name, form in (('service', service_form), ('staff', staff_form)):
+        form.auto_id = f'id_{name}_%s'
+        for field in form:
+            described_by = []
+            if field.help_text:
+                described_by.append(f'{field.auto_id}_helptext')
+            if field.errors:
+                field.field.widget.attrs['aria-invalid'] = 'true'
+                described_by.append(f'{field.auto_id}_error')
+            if described_by:
+                field.field.widget.attrs['aria-describedby'] = ' '.join(described_by)
+
+    sections = [
+        ('today', 'Today', todays_bookings, 'No bookings today'),
+        ('upcoming', 'Upcoming', upcoming_bookings, 'No upcoming bookings'),
+        ('past', 'Past', past_bookings, 'No past bookings'),
+    ]
 
     context = {
         'past_bookings': past_bookings,
@@ -33,94 +64,72 @@ def dashboard(request):
         'upcoming_bookings': upcoming_bookings,
         'service_form': service_form,
         'staff_form': staff_form,
+        'booking_sections': [
+            {'id': key, 'title': title, 'bookings': rows, 'empty_message': empty,
+             'total': sum((booking.price for booking in rows), Decimal('0'))}
+            for key, title, rows, empty in sections
+        ],
     }
     return render(request, 'admin.html', context)
 
 
+@staff_required
+@require_POST
 def add_service(request):
-    if request.method == 'POST':
-        form = ServiceForm(request.POST, request.FILES)
-        if form.is_valid():
-            form.save()
-            messages.success(request, 'Service added successfully!')
-        else:
-            messages.error(request, 'Error adding service.')
+    form = ServiceForm(request.POST, request.FILES)
+    if form.is_valid():
+        form.save()
+        messages.success(request, 'Service added successfully!')
+    else:
+        messages.error(request, 'Error adding service.')
+        return dashboard(request, service_form=form)
     return redirect('dashboard')
 
 
+@staff_required
+@require_POST
 def add_staff(request):
-    if request.method == 'POST':
-        form = StaffForm(request.POST)
-        if form.is_valid():
-            form.save()
-            messages.success(request, 'Staff added successfully!')
-        else:
-            messages.error(request, 'Error adding staff.')
+    form = StaffForm(request.POST)
+    if form.is_valid():
+        form.save()
+        messages.success(request, 'Staff added successfully!')
+    else:
+        messages.error(request, 'Error adding staff.')
+        return dashboard(request, staff_form=form)
     return redirect('dashboard')
 
 
-
-
-
-
-
-
-
-
-@user_passes_test(lambda u: u.is_staff)
-def update_booking_status(request, booking_id, status):
+@staff_required
+@require_POST
+def cancel_booking(request, booking_id):
     booking = get_object_or_404(Booking, id=booking_id)
-
-    
-    if booking.status in [Booking.STATUS_COMPLETED, Booking.STATUS_CANCELED]:
-        messages.warning(request, "This booking is already finalized and cannot be changed.")
-        return redirect("dashboard")
-
-   
-    if status == Booking.STATUS_CANCELED:
-        booking.status = Booking.STATUS_CANCELED
-        booking.is_paid = False   
-
-        payment = booking.latest_payment()
-
-        if payment and payment.status == Payment.STATUS_PAID and payment.payment_id:
-            client = get_razorpay_client()
-            amount_paise = int(booking.price * 100)  
-
-            try:
-                refund = client.payment.refund(payment.payment_id, {"amount": amount_paise})
-
-                
-                booking.payment_status = Booking.PAYMENT_REFUND_PENDING
-                booking.refund_id = refund.get("id")
-                booking.refund_amount = booking.price
-                booking.save(update_fields=["payment_status", "refund_id", "refund_amount"])
-
-                
-                
-                if refund.get("status") in ("processed", "completed", "succeeded"):
-                    booking.is_paid=False
-                    booking.status=Booking.STATUS_CANCELED
-                    booking.payment_status = Booking.PAYMENT_REFUNDED
-                    booking.save(update_fields=["payment_status","is_paid", "status",])
-
-                messages.success(request, f"Booking canceled. Refund of ₹{booking.price} initiated.")
-
-            except razorpay.errors.BadRequestError:
-                messages.error(request, "Refund request failed. Support will assist you.")
-            except Exception as e:
-                messages.error(request, f"Could not initiate refund right now: {str(e)}")
+    try:
+        result = refunds.cancel_booking(booking, by_manager=True)
+    except refunds.CancelNotAllowed:
+        logger.warning("Booking cancellation not allowed", extra={"booking_id": booking.pk})
+        messages.error(request, "This booking can no longer be cancelled online.")
+    except refunds.RefundFailed:
+        logger.exception("Could not initiate booking refund", extra={"booking_id": booking.pk})
+        messages.error(request, "Refund could not be started. Please try again or contact us.")
+    else:
+        if result.refund_issued:
+            messages.success(request, f"Booking cancelled. Refund of ₹{inr(result.amount)} initiated.")
         else:
-            
-            booking.payment_status = Booking.PAYMENT_NONE
-            booking.save(update_fields=["status", "is_paid", "payment_status"])
-            messages.success(request, "Booking canceled (no online payment found).")
-
-    
-    elif status == Booking.STATUS_COMPLETED:
-        booking.status = Booking.STATUS_COMPLETED
-        booking.save(update_fields=['status'])
-        messages.success(request, "Booking marked as completed.")
-
+            messages.success(request, "Booking cancelled (no online payment found).")
     return redirect("dashboard")
 
+
+@staff_required
+@require_POST
+def complete_booking(request, booking_id):
+    booking = get_object_or_404(Booking, id=booking_id)
+    try:
+        refunds.complete_booking(booking)
+    except refunds.CancelNotAllowed as exc:
+        messages.error(request, str(exc))
+    except IllegalTransition:
+        logger.warning("Booking completion not allowed", extra={"booking_id": booking.pk})
+        messages.error(request, "This booking is already finalized and cannot be changed.")
+    else:
+        messages.success(request, "Booking marked as completed.")
+    return redirect("dashboard")

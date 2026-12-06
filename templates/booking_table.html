@@ -1,46 +1,49 @@
-<div class="table-wrapper">
-    <table class="dashboard-table">
-      <thead>
-        <tr>
-          <th>User</th>
-          <th>Phone</th>
-          <th>Service</th>
-          <th>Staff</th>
-          <th>Date</th>
-          <th>Slot</th>
-          <th>Status</th>
-          <th>Payment</th>
-          <th>Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for booking in bookings %}
-          <tr>
-            <td>{{ booking.user_name }}</td>
-            <td>{{ booking.user }}</td>
-            <td>{{ booking.service.name }}</td>
-            <td>{{ booking.staff.user.get_full_name|default:booking.staff.user.username|default:booking.staff.name }}</td>
-            <td>{{ booking.date }}</td>
-            <td>{{ booking.slot }}</td>
-            <td><span class="badge {{ booking.status }}">{{ booking.get_status_display }}</span></td>
-            <td><span class="badge {{booking.payment_status}}">{{booking.payment_status}}</span></td>
-            <td>
-              {% if booking.status == "upcoming" or booking.status == "pending" %}
-                <a href="{% url 'update_booking_status' booking.id 'completed' %}" class="btn btn-success">Complete</a>
-                <a href="{% url 'update_booking_status' booking.id 'canceled' %}" class="btn btn-danger">Cancel</a>
-              {% elif booking.status == "completed" %}
-                <span class="badge completed">Completed</span>
-              {% elif booking.status == "canceled" %}
-                <span class="badge canceled">Canceled</span>
-              {% endif %}
-            </td>
-          </tr>
-        {% empty %}
-          <tr><td colspan="8">No bookings found.</td></tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-  
-    
-  
+{% load rb_format %}
+{% if bookings %}
+<table class="table booking-table" aria-label="{{ section_title }} bookings">
+  <thead>
+    <tr>
+      <th scope="col">Customer</th>
+      <th scope="col">Phone</th>
+      <th scope="col">Service</th>
+      <th scope="col">Staff</th>
+      <th scope="col">Date</th>
+      <th scope="col">Time</th>
+      <th scope="col">Price</th>
+      <th scope="col">Status</th>
+      <th scope="col">Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for booking in bookings %}
+    <tr>
+      <td data-label="Customer">{{ booking.user_name }}</td>
+      <td data-label="Phone" class="phone">{{ booking.user.phone|phone }}</td>
+      <td data-label="Service">{{ booking.service.name }}</td>
+      <td data-label="Staff">{{ booking.staff|default:"Unassigned" }}</td>
+      <td data-label="Date"><time datetime="{{ booking.date|date:'Y-m-d' }}">{{ booking.date|date:"j M Y" }}</time></td>
+      <td data-label="Time"><time datetime="{{ booking.slot|time:'H:i' }}">{{ booking.slot|rb_time }}</time></td>
+      <td data-label="Price" class="price">₹{{ booking.price|inr }}</td>
+      <td data-label="Status">{% with status=booking.display_status %}<span class="chip chip--{% if status == 'Awaiting completion' %}awaiting-completion{% else %}{{ booking.state }}{% endif %}">{{ status }}</span>{% endwith %}</td>
+      <td data-label="Actions">
+        {% if booking.state == "confirmed" %}
+        <div class="booking-actions">
+          <form method="post" action="{% url 'manager_complete_booking' booking.id %}" data-confirm-title="Mark this booking complete?" data-confirm-label="Complete" data-confirm-cancel-label="Not yet">
+            {% csrf_token %}
+            <button type="submit" class="btn btn--primary">Complete</button>
+          </form>
+          <form method="post" action="{% url 'manager_cancel_booking' booking.id %}" data-confirm-title="Cancel booking?" data-confirm-body="Cancel this booking? {% if booking.has_online_payment %}The customer gets a full refund of ₹{{ booking.price|inr }}.{% else %}No online payment was found, so no refund will be issued.{% endif %}" data-confirm-label="Cancel booking" data-confirm-cancel-label="Keep booking" data-confirm-danger="true">
+            {% csrf_token %}
+            <button type="submit" class="btn btn--danger">Cancel</button>
+          </form>
+        </div>
+        {% elif booking.state == "held" %}<span class="muted">Awaiting payment</span>
+        {% else %}<span class="muted">No actions</span>{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<div class="empty-state"><p>{{ empty_message }}</p></div>
+{% endif %}

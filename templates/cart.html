@@ -1,500 +1,223 @@
 {% extends "base.html" %}
-{% load static %}
-{% block title %}Cart{% endblock %}
+{% load rb_format %}
+{% block title %}Your cart · Royal Barber{% endblock %}
+
+{% block extra_head %}
+<style>
+.cart-page { padding-block: var(--space-8); }
+.cart-page h2 { font-size: clamp(1.75rem, 4vw, 2.5rem); }
+.cart-layout, .cart-steps { display: grid; gap: var(--space-6); min-width: 0; }
+.cart-layout > *, .cart-service > * { min-width: 0; }
+.cart-services, .cart-summary-list { list-style: none; padding: 0; margin: 0; }
+.cart-service { display: grid; gap: var(--space-3); padding-block: var(--space-4); border-bottom: 1px solid var(--border); }
+.cart-service:first-child { padding-top: 0; }
+.cart-service:last-child { border-bottom: 0; padding-bottom: 0; }
+.cart-total, .cart-summary-list li { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); }
+.cart-service-heading { display: grid; grid-template-columns: 3rem minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); }
+.cart-service-image { width: 3rem; height: 3rem; object-fit: cover; border-radius: var(--radius); }
+.cart-service h3 { margin: 0; font: 600 1rem/1.5 var(--font-body); }
+.cart-service .price { white-space: nowrap; }
+.cart-service-controls, .cart-quantity { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.cart-service-controls { justify-content: space-between; }
+.cart-quantity input { width: 4rem; }
+.cart-remove { color: var(--oxblood); }
+.cart-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--space-1); }
+.cart-days .day-pill { padding: var(--space-2) 0; gap: 0; font-size: .75rem; }
+.cart-day-number { font-size: 1.25rem; font-weight: 600; }
+.cart-times { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: var(--space-3); }
+.cart-times .slot { align-content: start; }
+.cart-chair-key { font-size: .85rem; }
+.cart-summary { position: sticky; bottom: 0; z-index: 10; align-self: end; padding: var(--space-4); border-top: 3px solid var(--brass); }
+.cart-summary h2 { font-size: 1.75rem; margin-bottom: var(--space-2); }
+.cart-summary-list { font-size: .9rem; max-height: 5rem; overflow-y: auto; }
+.cart-total { margin-block: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border); font-weight: 600; }
+.cart-summary .btn { width: 100%; }
+.cart-terms { font-size: .75rem; margin: var(--space-2) 0 0; }
+.cart-hold p { margin-bottom: var(--space-2); }
+.cart-hold .hold-bar-track { margin-bottom: var(--space-3); }
+.cart-hold-link { display: inline-block; margin-top: var(--space-2); }
+@media (min-width: 768px) {
+  .cart-layout { grid-template-columns: minmax(0, 1fr) minmax(16rem, 21rem); align-items: start; }
+  .cart-summary { top: var(--space-4); bottom: auto; align-self: start; padding: var(--space-6); }
+  .cart-summary-list { max-height: none; overflow: visible; }
+  .cart-days .day-pill { font-size: .9rem; }
+}
+</style>
+{% endblock %}
 
 {% block content %}
-<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
-<div class="cart-page container" style="margin-top: 100px; margin-bottom: 100px;">
-  <div class="cart-header">
-    <div class="location">
-      
-      <b><h2 class="sub" style="color:grey">Select Date &amp; Time of Appointment</h2></b>
-    </div>
-    <div class="actions">
-      <a class="support" href="/#contact">Support</a>
-    </div>
-  </div>
-
-  <div class="cart-grid">
-
-    <section class="slot-picker card">
-      <div class="calendar-strip" id="calendarStrip">
-        {% for d in dates %}
-          {% with ds=d|date:"Y-m-d" %}
-            <button
-              class="day-pill {% if selected_date == ds %}is-active{% endif %}"
-              data-date="{{ ds }}"
-              type="button">
-              <span class="dow">{{ d|date:"D" }}</span>
-              <span class="day">{{ d|date:"j" }}</span>
-              <span class="mon">{{ d|date:"M"|upper }}</span>
-            </button>
-          {% endwith %}
-        {% endfor %}
-      </div>
-
-      
-      <div class="time-grid" id="timeGrid">
-        {% if cart_items %}
-          {% if slot_status %}
-            {% for s in slot_status %}
-            <button
-              class="time-slot {% if not s.available %}is-disabled{% endif %}"
-              {% if not s.available %}disabled aria-disabled="true"{% endif %}
-              data-time="{{ s.time|time:'H:i' }}"
-              type="button">
-              {{ s.time|time:"h:i A" }}
-              {% if s.available and s.remaining <= 2 %}
-                <span class="badge">{{ s.remaining }} left</span>
-              {% endif %}
-            </button>
-          {% empty %}
-            <p class="no-slots">No slots found for this date.</p>
+<div class="cart-page site-container">
+  <h1>Your cart</h1>
+  {% if cart_items %}
+  <div class="cart-layout">
+    <div class="cart-steps" id="cartSteps">
+      <section class="card" aria-labelledby="services-title">
+        <h2 id="services-title">Your services</h2>
+        <ul class="cart-services">
+          {% for item in cart_items %}
+          <li class="cart-service">
+            <div class="cart-service-heading">
+              <img class="cart-service-image" src="{{ item.service.image_url }}" alt="" width="48" height="48">
+              <h3>{{ item.service.name }}</h3><span class="price">₹{{ item.line_total|inr }}</span>
+            </div>
+            <div class="cart-service-controls">
+              <form class="cart-quantity" method="post" action="{% url 'update_cart_item' item.id %}">
+                {% csrf_token %}
+                <label for="quantity-{{ item.id }}">Quantity<span class="sr-only"> for {{ item.service.name }}</span></label>
+                <input class="form-control" id="quantity-{{ item.id }}" name="quantity" type="number" min="1" step="1" value="{{ item.quantity }}" required>
+                <button class="btn btn--ghost" type="submit" aria-label="Update quantity for {{ item.service.name }}">Update</button>
+              </form>
+              <form method="post" action="{% url 'remove_from_cart' item.id %}">
+                {% csrf_token %}
+                <button class="btn btn--ghost cart-remove" type="submit" aria-label="Remove {{ item.service.name }}">Remove</button>
+              </form>
+            </div>
+          </li>
           {% endfor %}
-        {% elif slots %}
-          {% for t in slots %}
-            <button class="time-slot" data-time="{{ t }}" type="button">
-              {{ t|time:"h:i A" }}
-            </button>
+        </ul>
+      </section>
+      <section class="card" aria-labelledby="day-title">
+        <h2 id="day-title">Pick a day</h2>
+        <div class="cart-days" id="calendarStrip" role="group" aria-labelledby="day-title">
+          {% for d in dates %}{% with ds=d|date:"Y-m-d" %}
+          <button class="day-pill slot" type="button" data-date="{{ ds }}" aria-pressed="{% if selected_date == ds %}true{% else %}false{% endif %}" aria-label="{{ d|date:'l, j F' }}">
+            <span>{{ d|date:"D" }}</span><span class="cart-day-number">{{ d|date:"j" }}</span><span>{{ d|date:"M" }}</span>
+          </button>
+          {% endwith %}{% endfor %}
+        </div>
+      </section>
+      <section class="card scroll-target" id="pick-time" aria-labelledby="time-title">
+        <h2 id="time-title" tabindex="-1">Pick a time</h2>
+        <p class="muted cart-chair-key">Outline chairs are free. Filled chairs are taken.</p>
+        <div class="cart-times" id="timeGrid" role="group" aria-labelledby="time-title">
+          {% for s in chair_slots %}
+          <button class="time-slot slot{% if not s.remaining %} slot--full{% endif %}" type="button" data-time="{{ s.time|time:'H:i' }}" aria-pressed="false"{% if not s.remaining %} disabled{% endif %}>
+            <span>{{ s.time|rb_time }}</span>
+            <span class="chairs" aria-hidden="true">{% for taken in s.chairs %}<span class="chair{% if taken %} chair--taken{% endif %}"></span>{% endfor %}</span>
+            <span class="sr-only">{{ s.remaining }} of {{ s.capacity }} chairs free</span>
+            {% if not s.remaining %}<span>Full</span>{% endif %}
+          </button>
           {% empty %}
-            <p class="no-slots">No free slots for this date.</p>
+          <p class="muted">No times available for this day. Pick another day.</p>
           {% endfor %}
-        {% else %}
-          {% if selected_date %}
-            <p class="no-slots">No slots found for this date.</p>
-          {% else %}
-            <p class="no-slots">Pick a date to see available times.</p>
-          {% endif %}
-        {% endif %}
-        {% else %}
-          <p class="no-slots">Add services to cart to see available slots.</p>
-        {% endif %}
-      </div>
-      
-
-      
-      <form id="bookingForm" method="post" action="{% url 'confirm_booking' %}" style="display:none;">
+        </div>
+      </section>
+      <form id="bookingForm" method="post" action="{% url 'confirm_booking' %}" hidden>
         {% csrf_token %}
         <input type="hidden" name="date" id="selectedDate" value="{{ selected_date }}">
         <input type="hidden" name="slot" id="selectedTime">
       </form>
-    </section>
-
-    
-    <aside class="bill card">
-      
-
-      <h3 class="bill-title">Bill Details</h3>
-
-      <div class="bill-items">
-        
-        {% for item in cart_items %}
-          <div class="bill-item">
-            <div class="avatar" >👤</div>
-            <div class="info">
-              <div class="meta">{{ item.service.category|default:"Service" }}</div>
-              <div class="name">{{ item.service.name }}</div>
-              <div class="price">
-                ₹ {{ item.line_total }}
-              </div>
-              
-              
-              
-            </div>
-            <form method="post" action="{% url 'remove_from_cart' item.id %}">
-              {% csrf_token %}
-              <button class="remove" aria-label="Remove" title="Remove" type="submit">✕</button>
-            </form>
-           
-          </div>
-        {% empty %}
-          <p class="no-items">Cart is empty.</p>
-        {% endfor %}
+    </div>
+    <aside class="card cart-summary" aria-labelledby="summary-title">
+      <h2 id="summary-title">Summary</h2>
+      <ul class="cart-summary-list" aria-label="Services">
+        {% for item in cart_items %}<li><span>{{ item.service.name }} × {{ item.quantity }}</span><span class="price">₹{{ item.line_total|inr }}</span></li>{% endfor %}
+      </ul>
+      <div class="cart-total"><span>Total</span><span class="price">₹{{ total|inr }}</span></div>
+      <button id="bookBtn" class="btn btn--primary" type="button">Book</button>
+      <div class="cart-hold" id="cartHold" hidden>
+        <p role="status">We’re holding your chairs. <strong class="tabular-nums" data-hold-time></strong></p>
+        <div class="hold-bar-track"><div class="hold-bar"></div></div>
+        <button id="payBtn" class="btn btn--primary" type="button" data-pay>Pay now</button>
+        <a class="cart-hold-link" href="{% url 'my_bookings' %}">View your bookings</a>
       </div>
-
-      <div class="total-row">
-        <span>Total</span>
-        <span class="total">₹ {{ total }}</span>
-      </div>
-
-      
-
-      <div class="cta-wrap">
-        <button id="bookBtn" class="primary-cta" type="button">Book </button>
-        <p class="terms">
-          By booking an appointment you agree to our <a href="#">Terms of Service</a> and <a href="#">Privacy Policy</a>.
-        </p>
-      </div>
+      <p class="muted cart-terms">By booking, you agree to our terms of service and privacy policy. We hold your chairs while you pay.</p>
     </aside>
   </div>
+  {% else %}
+  <section class="empty-state" aria-labelledby="empty-cart-title">
+    <h2 id="empty-cart-title">Your cart is empty</h2>
+    <p>Choose your services, then pick a day and time.</p>
+    <a class="btn btn--primary" href="/#services">Browse services</a>
+  </section>
+  {% endif %}
 </div>
+{% endblock %}
 
-
-<style>
-:root {
-  --bg: #0e1217;
-  --card: #151f30;
-  --text: #f1f5f9;
-  --muted: #94a3b8;
-  --accent: #22d3ee;
-  --accent-hover: #06b6d4;
-  --ring: #1e293b;
-  --stroke: #273549;
-  --pill: #1e2532; 
-  --pill-active: #0f172a;
-  --btn-border: #334155;
-  --primary: #3b82f6;
-  --primary-hover: #2563eb;
-  --danger: #ef4444;
-}
-
-
-.container{max-width:1100px; margin:0 auto; padding:24px;}
-.cart-header{display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:20px;}
-.cart-header h2{font-size:26px; margin:0 0 6px;}
-.cart-header .sub{color:var(--muted); margin:0;}
-.cart-header .support{color:var(--accent); text-decoration:none;}
-.cart-grid{display:grid; grid-template-columns:1.2fr .8fr; gap:20px;}
-.card{background:var(--card); border:1px solid var(--stroke); border-radius:12px; padding:16px;}
-.input{width:100%; background:#0f1524; color:var(--text); border:1px solid var(--stroke); border-radius:8px; padding:12px;}
-.calendar-strip{display:flex; gap:10px; overflow:auto; padding:12px 0;}
-.day-pill{display:flex; flex-direction:column; align-items:center; gap:2px; padding:10px 14px; border-radius:12px; border:1px solid var(--stroke); background:var(--pill); color:var(--text); cursor:pointer;}
-.day-pill .dow{font-size:12px; color:var(--muted);}
-.day-pill .day{font-weight:700;}
-.day-pill.is-active{background:var(--pill-active); box-shadow:inset 0 0 0 1px var(--accent);}
-.day-pill:hover { border-color: var(--accent); background: var(--pill-active); }
-.time-slot:hover { border-color: var(--accent); background: #152033; }
-.primary-cta:hover { background: var(--primary-hover); }
-.primary-cta {
-  background: linear-gradient(to right, var(--primary), #60a5fa);
-  box-shadow: 0 4px 12px rgba(59,130,246,0.4);
-  transition: background 0.3s, box-shadow 0.3s;
-}
-.primary-cta:hover {
-  box-shadow: 0 6px 16px rgba(59,130,246,0.6);
-}
-.time-slot .badge {
-  background: var(--danger);
-  font-weight: 600;
-  border-radius: 6px;
-  padding: 2px 8px;
-}
-
-
-.time-grid{display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-top:8px; max-height:520px; overflow:auto; padding-right:4px;}
-.time-slot{padding:10px 0; border-radius:8px; background:#0f1524; border:1px solid var(--btn-border); color:var(--text); cursor:pointer;}
-.time-slot:hover{border-color:var(--accent);}
-.time-slot.is-selected{border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent);}
-.time-slot.is-disabled{color:#9aa3b2; background:#0d1220; border-color:#2a3140; cursor:not-allowed; opacity:0.6;}
-.time-slot .badge{margin-left:6px; font-size:11px; color:#fff; background:#ef4444; border-radius:8px; padding:2px 6px;}
-.bill .offer-row{margin-bottom:10px;}
-.offer-btn{width:100%; display:flex; align-items:center; gap:8px; justify-content:flex-start; padding:10px 12px; border-radius:10px; background:#0f1524; border:1px dashed var(--btn-border); color:var(--text);}
-.bill-title{margin:10px 0 6px; font-size:18px; color: white;}
-.bill-items{display:flex; flex-direction:column; gap:12px;}
-.bill-item {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 12px;
-  padding: 14px;
-  border: 1px solid var(--stroke);
-  border-radius: 12px;
-  background: #1b2433;
-  padding-left: 6px;
-}
-
-.bill-item .avatar {
-  width: 36px;
-  height: 36px;
-  font-size: 16px;
-  background: #111827;
-  border: 1px solid var(--ring);
-  border-radius: 8px;
-  justify-content: center;
-  margin-left: 0px;
-}
-
-.bill-item .meta {
-  font-size: 12px;
-  color: var(--muted);
-  margin-bottom: 2px;
-  
-}
-
-.bill-item .name {
-  font-weight: 700;
-  font-size: 15px;
-  color: var(--text); 
-  line-height: 1.3;
-}
-
-.bill-item .desc {
-  font-size: 13px;
-  color: #cbd5e1;
-  margin-top: 2px;
-  line-height: 1.4;
-}
-
-.bill-item .price {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--accent);
-  margin-top: 6px;
-}
-
-.bill-item .edit {
-  font-size: 12px;
-  color: var(--primary);
-  text-decoration: none;
-  font-weight: 500;
-}
-
-.bill-item .remove {
-  background: transparent;
-  border: none;
-  color: var(--danger);
-  font-size: 16px;
-  cursor: pointer;
-  transition: color 0.2s;
-}
-.bill-item .remove:hover {
-  color: #f87171;
-}
-.total-row{display:flex; justify-content:space-between; margin-top:12px; padding-top:10px; border-top:1px solid var(--stroke); color:white}
-.total-row .total{font-weight:700;}
-.disclaimer{color:var(--muted); font-size:12px; margin:10px 0 0;}
-.cta-wrap{position:sticky; bottom:0; background:linear-gradient(180deg, transparent, var(--card) 30%); padding-top:14px;}
-.primary-cta{width:100%; background:var(--primary); color:#fff; border:none; border-radius:10px; padding:12px; font-weight:600; cursor:pointer;}
-.terms{color:var(--muted); font-size:12px; text-align:center; margin:8px 0 0;}
-.terms a{color:var(--accent); text-decoration:none;}
-.no-slots,.no-items{color:var(--muted); font-size:14px;}
-@media (max-width: 900px){
-  .cart-grid{grid-template-columns:1fr;}
-  .time-grid{grid-template-columns:repeat(3,1fr);}
-}
-@media (max-width: 520px){
-  .time-grid{grid-template-columns:repeat(2,1fr);}
-  .cart-header h2{font-size:22px;}
-}
-
-</style>
-
-<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+{% block scripts %}
+{% if cart_items %}
 <script>
-
-function ensureFlashWrap() {
-  let wrap = document.querySelector('.flash-wrap');
-  if (!wrap) {
-    wrap = document.createElement('div');
-    wrap.className = 'flash-wrap';
-    document.body.appendChild(wrap);
-  }
-  return wrap;
-}
-function showInline(kind, text) {
-  const wrap = ensureFlashWrap();
-  const node = document.createElement('div');
-  node.className = `flash ${kind}`;
-  node.textContent = text;
-  wrap.appendChild(node);
-  setTimeout(()=> node.remove(), 4500);
-}
-function showSuccess(msg){ showInline('success', msg || 'Success'); }
-function showError(msg){ showInline('error', msg || 'Payment failed'); }
-function showWarning(msg){ showInline('warning', msg || 'Please check and try again'); }
-
-function isCartEmpty() {
-  return document.querySelectorAll('.bill .bill-items .bill-item').length === 0;
-}
-function setSelectedTimeButton(btn){
-  document.querySelectorAll('.time-slot.is-selected').forEach(b=>b.classList.remove('is-selected'));
-  if(btn){ btn.classList.add('is-selected'); }
-}
-function navigateToDate(dateStr, selectedDateInput){
-  if (selectedDateInput) selectedDateInput.value = dateStr;
-  const url = new URL(window.location.href);
-  url.searchParams.set('date', dateStr);
-  window.location.href = url.toString();
-}
-
-
-async function openPayment(paymentData) {
-  return new Promise((resolve) => {
-    const options = {
-      key: paymentData.key,
-      order_id: paymentData.order_id,
-      amount: paymentData.amount,
-      currency: paymentData.currency || "INR",
-      name: paymentData.name || "Payment",
-      description: paymentData.description || "Salon Booking",
-
-      handler: async function (response) {
-        try {
-          
-          const verifyRes = await fetch(`/payments/verify/${paymentData.order_id}/`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "X-CSRFToken": getCookie("csrftoken"),
-            },
-            body: JSON.stringify({
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature
-            }),
-          });
-
-          const verifyData = await verifyRes.json();
-          if (verifyData && verifyData.success) {
-            showSuccess("Payment successful, booking confirmed");
-            resolve(true);
-          } else {
-            showError("Payment verification failed");
-            resolve(false);
-          }
-        } catch (err) {
-          showError("Payment verification error");
-          resolve(false);
-        }
-      },
-
-      modal: {
-        ondismiss: function () {
-          showError("Payment cancelled");
-          resolve(false);
-        },
-      },
-      theme: { color: "#3399cc" },
-    };
-
-    const rzp = new Razorpay(options);
-    rzp.open();
-  });
-}
-
-
-
-(function(){
-  const dateSelect = document.getElementById('dateSelect');
-  const strip = document.getElementById('calendarStrip');
-  const timeGrid = document.getElementById('timeGrid');
+document.addEventListener('DOMContentLoaded', () => {
   const bookingForm = document.getElementById('bookingForm');
-  const selectedDateInput = document.getElementById('selectedDate');
-  const selectedTimeInput = document.getElementById('selectedTime');
+  const selectedDate = document.getElementById('selectedDate');
+  const selectedTime = document.getElementById('selectedTime');
   const bookBtn = document.getElementById('bookBtn');
+  const payBtn = document.getElementById('payBtn');
+  const hold = document.getElementById('cartHold');
+  let bookingIds = [];
+  if (window.location.hash === '#pick-time') document.getElementById('time-title').focus({ preventScroll: true });
 
-  if(dateSelect){
-    dateSelect.addEventListener('change', (e)=>{
-      navigateToDate(e.target.value, selectedDateInput);
+  document.getElementById('calendarStrip').addEventListener('click', event => {
+    const button = event.target.closest('[data-date]');
+    if (!button || button.disabled) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set('date', button.dataset.date);
+    url.hash = 'pick-time';
+    window.location.href = url.toString();
+  });
+  document.getElementById('timeGrid').addEventListener('click', event => {
+    const button = event.target.closest('[data-time]');
+    if (!button || button.disabled) return;
+    selectedTime.value = button.dataset.time;
+    document.querySelectorAll('#timeGrid [data-time]').forEach(slot => {
+      slot.setAttribute('aria-pressed', String(slot === button));
     });
-  }
-  if(strip){
-    strip.addEventListener('click', (e)=>{
-      const btn = e.target.closest('.day-pill');
-      if(!btn) return;
-      const ds = btn.getAttribute('data-date');
-      if (selectedDateInput) selectedDateInput.value = ds;
-      navigateToDate(ds, selectedDateInput);
-    });
-  }
-  if(timeGrid){
-    timeGrid.addEventListener('click', (e)=>{
-      const btn = e.target.closest('.time-slot');
-      if(!btn || btn.disabled) return;
-      const val = btn.getAttribute('data-time');
-      selectedTimeInput.value = val;
-      setSelectedTimeButton(btn);
-    });
-  }
+  });
 
-  if (bookBtn) {
-    bookBtn.addEventListener('click', async () => {
-      if (isCartEmpty()) { showWarning('Please add items to cart'); return; }
-
-      const dateVal = selectedDateInput.value;
-      const timeVal = selectedTimeInput.value;
-      if (!dateVal || !timeVal) { showWarning('Please select date and time'); return; }
-
-      bookBtn.disabled = true;
-
-      try {
-        const formData = new FormData(bookingForm);
-        const res = await fetch(bookingForm.action, {
-          method: 'POST',
-          headers: { 'X-Requested-With': 'XMLHttpRequest' },
-          body: formData
-        });
-
-        const data = await res.json();
-        if (!data || !data.success || !Array.isArray(data.booking_ids) || data.booking_ids.length === 0) {
-          showError('Booking failed');
-          bookBtn.disabled = false;
-          return;
-        }
-
-       
-        const totalAmount = parseFloat(document.querySelector('.total').textContent.replace('₹', '').trim());
-
-        const paymentRes = await fetch(`/payments/create_multiple/`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Requested-With': 'XMLHttpRequest',
-            'X-CSRFToken': getCookie('csrftoken')
-          },
-          body: JSON.stringify({ booking_ids: data.booking_ids, amount: totalAmount })
-        });
-        const paymentData = await paymentRes.json();
-
-        if (!paymentData.success) {
-          showError(paymentData.error || 'Payment creation failed');
-          bookBtn.disabled = false;
-          return;
-        }
-
-        const paid = await openPayment(paymentData);
-
-        if (paid) {
-          setTimeout(() => {
-            const url = new URL(window.location.href);
-            url.searchParams.set('date', dateVal);
-            window.location.href = url.toString();
-          }, 800);
-        } else {
-          bookBtn.disabled = false;
-        }
-
-      } catch (e) {
-        showError('Booking failed');
-        bookBtn.disabled = false;
+  async function pay() {
+    if (Date.parse(hold.dataset.expiresAt) <= Date.now()) {
+      RB.toast('Your hold expired. Choose your services again.', 'error');
+      payBtn.disabled = true;
+      return;
+    }
+    payBtn.disabled = true;
+    try {
+      const paid = await RB.payBookings(bookingIds);
+      if (paid) {
+        setTimeout(() => {
+          const url = new URL(window.location.href);
+          url.searchParams.set('date', selectedDate.value);
+          window.location.href = url.toString();
+        }, 800);
+      } else {
+        payBtn.disabled = Date.parse(hold.dataset.expiresAt) <= Date.now();
       }
-    });
-  }
-
-})();
-
-
-function getCookie(name) {
-  let cookieValue = null;
-  if (document.cookie && document.cookie !== '') {
-    const cookies = document.cookie.split(';');
-    for (let i = 0; i < cookies.length; i++) {
-      const cookie = cookies[i].trim();
-      if (cookie.substring(0, name.length + 1) === (name + '=')) {
-        cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
-        break;
-      }
+    } catch {
+      RB.toast('Payment failed. Try again.', 'error');
+      payBtn.disabled = Date.parse(hold.dataset.expiresAt) <= Date.now();
     }
   }
-  return cookieValue;
-}
+  payBtn.addEventListener('click', pay);
+  bookBtn.addEventListener('click', async () => {
+    if (!selectedDate.value || !selectedTime.value) {
+      RB.toast('Pick a day and time to book.', 'error');
+      return;
+    }
+    bookBtn.disabled = true;
+    try {
+      const response = await fetch(bookingForm.action, {
+        method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' }, body: new FormData(bookingForm)
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success || !Array.isArray(data.booking_ids) || !data.booking_ids.length) {
+        RB.toast(data.error || 'Booking failed. Try again.', 'error');
+        bookBtn.disabled = false;
+        return;
+      }
+      bookingIds = data.booking_ids;
+      hold.dataset.expiresAt = data.hold_expires_at;
+      hold.hidden = false;
+      bookBtn.hidden = true;
+      document.querySelectorAll('#cartSteps button, #cartSteps input').forEach(control => { control.disabled = true; });
+      RB.setCartCount(0);
+      RB.holdCountdown(hold);
+      await pay();
+    } catch {
+      RB.toast('Booking failed. Try again.', 'error');
+      bookBtn.disabled = false;
+    }
+  });
+});
 </script>
-
-
-
-
-
-
-
-
-
+{% endif %}
 {% endblock %}

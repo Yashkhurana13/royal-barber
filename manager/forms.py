@@ -1,6 +1,5 @@
 from django import forms
 from dashboard.models import Service
-from django import forms
 from datetime import timedelta
 from booking.models import Staff
 

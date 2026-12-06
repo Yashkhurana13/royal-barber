@@ -1,38 +1,57 @@
+import json
+import logging
+import time
+
+from django.conf import settings
 from django.http import JsonResponse
-import google.generativeai as genai
-from salon_site.settings import GEMINI_API_KEY
+from django.views.decorators.http import require_POST
+from google import genai
 
-genai.configure(api_key=GEMINI_API_KEY)
+from .prompt import build_prompt
 
-SALON_PROMPT = """
-You are the assistant for Royal Barber Salon.
-Salon details:
-- Services: Haircuts, beard trim and Styling, shaving, facial, kids cut, groom packages, hair colour, hair wash.
-- Prices: Haircut ₹199 duration 25 min, Beard trim and Styling Rs.199 duration 20 min, Facial Rs.499 duration 30min, Hair wash Rs.199 duration 20min,Shaving Rs.199 duration 20min, Hair colour Rs.399 duration 40min, kids hair cut Rs.149 duration 20min, Groom package Rs.9999 duration 2 hour.
-- Timings: Monday-Sunday 10:00am - 9:00pm.
-- Address: Shop No.2,Numaish Camp, Saharanpur,247001. Parking available.
-- Contact: 99999-88888.
-- Booking Process- Contact Use or First login-> service add to cart->select time and slot-> make payment.
-- Cacellation Process- cancel will taken only before 1 day from booking date. Go to My booking and then click Cancel. You refund will be initated.
-- No Home service.
-- walkin also allowed. but priority given to booking customer.
-Rules:
-- If not salon related → reply: "Please ask only salon related queries."
-- If salon related but not in details → reply: "Please contact us directly at 99999-88888 for details."
-"""
+logger = logging.getLogger(__name__)
+_client = None
 
+
+def get_client():
+    global _client
+    if _client is None:
+        _client = genai.Client(api_key=settings.GEMINI_API_KEY)
+    return _client
+
+
+@require_POST
 def ask_ai(request):
-    import json
-    if request.method == "POST":
+    try:
         data = json.loads(request.body)
-        user_msg = data.get("message", "")
-
-        try:
-            model = genai.GenerativeModel("gemini-2.0-flash")
-            response = model.generate_content(f"{SALON_PROMPT}\nUser: {user_msg}")
-            answer = response.text.strip()
-            return JsonResponse({"success": True, "answer": answer})
-        except Exception as e:
-            return JsonResponse({"success": False, "answer": "Error: " + str(e)})
-
-    return JsonResponse({"success": False, "answer": "Invalid request"})
+    except (ValueError, UnicodeDecodeError):
+        data = None
+    msg = data.get("message") if isinstance(data, dict) else None
+    if not isinstance(msg, str) or not msg.strip() or len(msg) > 500:
+        return JsonResponse({
+            "success": False, "answer": "Please enter a message of 1 to 500 characters.",
+        }, status=400)
+    now = time.time()
+    requests = [stamp for stamp in request.session.get("assistant_requests", [])
+                if now - stamp < 3600]
+    if len(requests) >= 20:
+        return JsonResponse({
+            "success": False, "answer": "Too many messages. Please try again later.",
+        }, status=429)
+    request.session["assistant_requests"] = [*requests, now]
+    if not settings.GEMINI_API_KEY:
+        return JsonResponse({
+            "success": True,
+            "answer": "Please contact us directly at 99999-88888 for salon details and bookings.",
+        })
+    try:
+        response = get_client().models.generate_content(
+            model=settings.GEMINI_MODEL, contents=build_prompt(msg),
+        )
+        return JsonResponse({"success": True, "answer": response.text.strip()})
+    except Exception:
+        logger.exception("Assistant generation failed")
+        return JsonResponse({
+            "success": False,
+            "answer": "Sorry, the assistant is unavailable. Please contact us for help.",
+        })
