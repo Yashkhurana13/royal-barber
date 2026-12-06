@@ -1,6 +1,7 @@
 """Booking cancellation and refund operations."""
 from dataclasses import dataclass
 from decimal import Decimal
+from uuid import uuid4
 
 from django.db import transaction
 
@@ -27,6 +28,25 @@ class CancelResult:
 
 
 def cancel_booking(booking, *, by_manager: bool, now=None) -> CancelResult:
+    # Commit the key separately so a failed gateway call cannot roll it back.
+    with transaction.atomic(durable=True):
+        booking = Booking.objects.select_for_update().get(pk=booking.pk)
+        if booking.state != BookingState.CONFIRMED or (
+            not by_manager and not can_customer_cancel(booking, now=now)
+        ):
+            raise CancelNotAllowed("Booking is not eligible for cancellation.")
+        payment = (
+            booking.payments.filter(status=Payment.STATUS_PAID)
+            .exclude(payment_id__isnull=True).exclude(payment_id="")
+            .order_by("-created_at", "-pk").first()
+        )
+        if payment is None:
+            transition(booking, BookingState.CANCELLED)
+            return CancelResult(refund_issued=False, amount=Decimal("0.00"))
+        if not booking.refund_idempotency_key:
+            booking.refund_idempotency_key = uuid4().hex
+            booking.save(update_fields=["refund_idempotency_key"])
+
     with transaction.atomic():
         booking = Booking.objects.select_for_update().get(pk=booking.pk)
         if booking.state != BookingState.CONFIRMED or (
@@ -34,16 +54,11 @@ def cancel_booking(booking, *, by_manager: bool, now=None) -> CancelResult:
         ):
             raise CancelNotAllowed("Booking is not eligible for cancellation.")
         transition(booking, BookingState.CANCELLED)
-        payment = (
-            booking.payments.filter(status=Payment.STATUS_PAID)
-            .exclude(payment_id__isnull=True).exclude(payment_id="")
-            .order_by("-created_at", "-pk").first()
-        )
-        if payment is None:
-            return CancelResult(refund_issued=False, amount=Decimal("0.00"))
 
         try:
-            refund = gateway.get_gateway().refund(payment.payment_id, int(booking.price * 100))
+            refund = gateway.get_gateway().refund(
+                payment.payment_id, int(booking.price * 100), booking.refund_idempotency_key,
+            )
         except gateway.GatewayError as exc:
             raise RefundFailed("Could not initiate booking refund.") from exc
         booking.refund_id = refund["id"]

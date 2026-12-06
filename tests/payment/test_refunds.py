@@ -80,8 +80,8 @@ def test_only_processed_refund_marks_refunded(
 ):
     refund = fake_gateway.refund
 
-    def refund_with_status(payment_id, amount_paise):
-        response = refund(payment_id, amount_paise)
+    def refund_with_status(payment_id, amount_paise, idempotency_key):
+        response = refund(payment_id, amount_paise, idempotency_key)
         return {**response, "status": status}
 
     monkeypatch.setattr(fake_gateway, "refund", refund_with_status)
@@ -203,3 +203,36 @@ def test_only_confirmed_bookings_can_be_completed(booking, state, fake_gateway):
     booking.refresh_from_db()
     assert booking.state == state
     assert fake_gateway.calls == []
+
+
+@pytest.mark.django_db(transaction=True)
+def test_cancel_retry_reuses_committed_refund_key(booking, paid_payment, fake_gateway, monkeypatch):
+    from uuid import UUID
+
+    from payment.gateway import GatewayError
+
+    refund = fake_gateway.refund
+    keys = []
+
+    def refund_then_timeout(payment_id, amount_paise, idempotency_key=None):
+        keys.append(idempotency_key)
+        result = refund(payment_id, amount_paise, idempotency_key) if idempotency_key else refund(payment_id, amount_paise)
+        if len(keys) == 1:
+            raise GatewayError("Response lost")
+        return result
+
+    monkeypatch.setattr(fake_gateway, "refund", refund_then_timeout)
+    with pytest.raises(RefundFailed):
+        cancel_booking(booking, by_manager=False)
+    booking.refresh_from_db()
+    assert booking.state == "confirmed"
+    assert booking.refund_idempotency_key == keys[0]
+    assert UUID(keys[0]).hex == keys[0]
+
+    cancel_booking(booking, by_manager=False)
+    booking.refresh_from_db()
+    assert keys == [keys[0], keys[0]]
+    assert fake_gateway.refund_idempotency_keys == keys
+    assert len(fake_gateway.refunds) == 1
+    assert booking.refund_id == "rfnd_test_1"
+    assert booking.state == "refunded"

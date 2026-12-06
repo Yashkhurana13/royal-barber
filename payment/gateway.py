@@ -50,9 +50,18 @@ class RazorpayGateway:
         if not signature.isascii() or not hmac.compare_digest(expected, signature):
             raise SignatureError("Invalid webhook signature.")
 
-    def refund(self, payment_id: str, amount_paise: int) -> dict:
+    def fetch_payment(self, payment_id: str) -> dict:
         try:
-            return self.client.payment.refund(payment_id, {"amount": amount_paise})
+            return self.client.payment.fetch(payment_id)
+        except Exception as exc:
+            raise GatewayError("Could not fetch payment.") from exc
+
+    def refund(self, payment_id: str, amount_paise: int, idempotency_key: str = "") -> dict:
+        try:
+            return self.client.payment.refund(
+                payment_id, {"amount": amount_paise},
+                headers={"X-Refund-Idempotency": idempotency_key},
+            )
         except Exception as exc:
             raise GatewayError("Could not refund payment.") from exc
 

@@ -74,3 +74,35 @@ def test_order_rejects_nonpositive_amount(customer, make_booking, fake_gateway, 
     with pytest.raises(PaymentError):
         create_order(customer, [booking.pk])
     assert fake_gateway.calls == []
+
+
+def test_same_booking_set_reuses_created_order(customer, make_booking, fake_gateway):
+    first, second = make_booking(), make_booking()
+    original = create_order(customer, [first.pk, second.pk])
+
+    repeated = create_order(customer, [second.pk, first.pk])
+
+    assert repeated.pk == original.pk
+    assert Payment.objects.count() == 1
+    assert len(fake_gateway.calls) == 1
+
+
+@pytest.mark.parametrize("status", ["created", "paid"])
+@pytest.mark.parametrize("overlap", ["subset", "superset", "partial", "same"])
+def test_overlapping_active_payment_rejects_new_order(
+    customer, make_booking, fake_gateway, status, overlap,
+):
+    first, second, third = make_booking(), make_booking(), make_booking()
+    existing = Payment.objects.create(user=customer, order_id="order_existing", amount="398", status=status)
+    existing.bookings.set([first, second])
+    requested = {
+        "subset": [first.pk], "superset": [first.pk, second.pk, third.pk],
+        "partial": [second.pk, third.pk], "same": [first.pk, second.pk],
+    }[overlap]
+    if status == "created" and overlap == "same":
+        assert create_order(customer, requested).pk == existing.pk
+    else:
+        with pytest.raises(PaymentError):
+            create_order(customer, requested)
+    assert Payment.objects.count() == 1
+    assert fake_gateway.calls == []

@@ -30,6 +30,7 @@ class Booking(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     staff = models.ForeignKey('booking.Staff', null=True, blank=True, on_delete=models.SET_NULL, related_name='bookings')
     refund_id = models.CharField(max_length=255, blank=True, null=True)
+    refund_idempotency_key = models.CharField(max_length=32, blank=True)
     refund_amount = models.DecimalField(max_digits=10, decimal_places=2, blank=True, null=True)
 
     class Meta:
