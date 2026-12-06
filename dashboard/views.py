@@ -2,6 +2,8 @@ from django.conf import settings
 from django.contrib.auth import get_user_model, login
 from django.http import Http404, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from .context_processors import shop_hours
 from .models import Service
 # Create your views here.
 from booking.models import CartItem
@@ -9,7 +11,13 @@ from booking.models import CartItem
 def home(request):
     services = Service.objects.all()
     cart_ids = set(CartItem.objects.filter(user=request.user).values_list("service_id", flat=True)) if request.user.is_authenticated else set()
-    return render(request, "home.html", {"services": services, "cart_ids": cart_ids})
+    hours = shop_hours(request)
+    now = timezone.localtime().time()
+    return render(request, "home.html", {
+        "services": services,
+        "cart_ids": cart_ids,
+        "shop_is_open": hours["shop_opens_at"] <= now < hours["shop_closes_at"],
+    })
 
 
 def demo_login(request, role):
