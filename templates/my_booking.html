@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load rb_format %}
 {% block title %}My bookings{% endblock %}
 
 {% block extra_head %}
@@ -14,6 +15,7 @@
   .my-bookings__actions .price { font-size: 1.5rem; font-weight: 600; }
   .my-bookings__actions form { margin: 0; }
   .my-bookings__hold { margin-top: var(--space-6); }
+  .my-bookings__hold.card { margin-bottom: var(--space-6); }
   .my-bookings__hold p { margin-bottom: var(--space-2); }
   .my-bookings__hold .btn { margin-top: var(--space-4); }
 </style>
@@ -26,6 +28,17 @@
     {% for title, bookings in booking_sections %}
     <section class="my-bookings__section" aria-labelledby="bookings-{{ title|lower }}">
       <h2 id="bookings-{{ title|lower }}">{{ title }}</h2>
+      {% if title == "Active" %}
+      {% for group in hold_groups %}
+      <div class="card my-bookings__hold" data-expires-at="{{ group.expires_at|date:'c' }}">
+        <p>{% for booking in group.bookings %}{{ booking.service.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+        <p class="muted">Pay before your hold expires · <span class="tabular-nums" data-hold-time>Time remaining</span></p>
+        <div class="hold-bar-track" aria-hidden="true"><div class="hold-bar"></div></div>
+        <button type="button" class="btn btn--primary" data-pay="[{{ group.ids|join:', ' }}]">Pay now · ₹{{ group.total|inr }}</button>
+        <noscript><p>Turn on JavaScript to pay for these bookings.</p></noscript>
+      </div>
+      {% endfor %}
+      {% endif %}
       {% if bookings %}
       <ul class="stack my-bookings__list">
         {% for ctx in bookings %}
@@ -37,12 +50,12 @@
               <span class="chip chip--{{ b.state }}">{{ b.get_state_display|lower|capfirst }}</span>
             </div>
             <dl class="my-bookings__details">
-              <div><dt>Date and time</dt><dd><time datetime="{{ b.date|date:'Y-m-d' }}T{{ b.slot|time:'H:i:s' }}">{{ b.date|date:"D, M j, Y" }} at {{ b.slot|time:"H:i" }}</time></dd></div>
+              <div><dt>Date and time</dt><dd><time datetime="{{ b.date|date:'Y-m-d' }}T{{ b.slot|time:'H:i:s' }}">{{ b.date|date:"D, M j, Y" }} at {{ b.slot|rb_time }}</time></dd></div>
               <div><dt>Staff</dt><dd>{{ b.staff|default:"We'll assign your barber" }}</dd></div>
             </dl>
             {% if b.display_status != b.get_state_display %}<p class="muted">{{ b.display_status }}</p>{% endif %}
             <div class="my-bookings__actions">
-              <span class="price">₹{{ ctx.price }}</span>
+              <span class="price">₹{{ b.price|inr }}</span>
               {% if ctx.can_cancel %}
               <form method="post" action="{% url 'cancel_booking' b.pk %}" data-cancel-booking data-refund-text="{{ ctx.refund_text }}">
                 {% csrf_token %}
@@ -50,14 +63,7 @@
               </form>
               {% endif %}
             </div>
-            {% if ctx.can_pay %}
-            <div class="my-bookings__hold" data-expires-at="{{ b.hold_expires_at|date:'c' }}">
-              <p class="muted">Pay before your hold expires · <span class="tabular-nums" data-hold-time>Time remaining</span></p>
-              <div class="hold-bar-track" aria-hidden="true"><div class="hold-bar"></div></div>
-              <button type="button" class="btn btn--primary" data-pay="{{ b.pk }}" aria-label="Pay now for {{ b.service.name }}">Pay now</button>
-              <noscript><p>Turn on JavaScript to pay for this booking.</p></noscript>
-            </div>
-            {% elif b.state == "held" %}
+            {% if b.state == "held" and not ctx.can_pay %}
             <p class="muted my-bookings__hold">Your hold expired. <a href="/#services">Book a chair</a> to choose another time.</p>
             {% endif %}
           </article>
@@ -90,7 +96,7 @@
       button.addEventListener('click', async () => {
         button.disabled = true;
         try {
-          if (await RB.payBookings([Number(button.dataset.pay)])) window.location.reload();
+          if (await RB.payBookings(JSON.parse(button.dataset.pay))) window.location.reload();
         } finally {
           button.disabled = Date.parse(button.closest('[data-expires-at]').dataset.expiresAt) <= Date.now();
         }
@@ -104,6 +110,7 @@
           title: 'Cancel this booking?',
           body: form.dataset.refundText,
           confirmLabel: 'Cancel booking',
+          cancelLabel: 'Keep booking',
           danger: true
         })) form.submit();
       });

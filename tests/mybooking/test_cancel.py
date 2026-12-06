@@ -92,7 +92,7 @@ def test_customer_can_cancel_eligible_booking(client, customer, booking, paid_pa
     response = client.post(reverse("cancel_booking", args=[booking.pk]), follow=True)
 
     assert response.status_code == 200
-    assert "Refund of ₹199.00 initiated." in response.content.decode()
+    assert "Refund of ₹199 initiated." in response.content.decode()
     booking.refresh_from_db()
     assert booking.state == "refunded"
     assert booking.refund_amount == Decimal("199.00")
@@ -203,8 +203,8 @@ def test_held_booking_renders_pay_now_and_expiry(client, customer, booking, now)
 
     assert response.status_code == 200
     html = response.content.decode()
-    assert '>Pay now</button>' in html
-    assert f'data-pay="{booking.pk}"' in html
+    assert '>Pay now · ₹199</button>' in html
+    assert f'data-pay="[{booking.pk}]"' in html
     assert 'data-expires-at="2026-12-07T09:10:00+05:30"' in html
     assert 'class="hold-bar"' in html
     assert 'data-hold-time' in html
@@ -220,7 +220,7 @@ def test_expired_hold_does_not_render_pay_now(client, customer, booking, now, mi
     response = client.get(reverse("my_bookings"))
 
     assert response.status_code == 200
-    assert '>Pay now</button>' not in response.content.decode()
+    assert 'data-pay=' not in response.content.decode()
     assert 'data-expires-at=' not in response.content.decode()
 
 

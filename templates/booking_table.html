@@ -1,5 +1,6 @@
+{% load rb_format %}
 {% if bookings %}
-<table class="table" aria-label="{{ section_title }} bookings">
+<table class="table booking-table" aria-label="{{ section_title }} bookings">
   <thead>
     <tr>
       <th scope="col">Customer</th>
@@ -17,25 +18,26 @@
     {% for booking in bookings %}
     <tr>
       <td data-label="Customer">{{ booking.user_name }}</td>
-      <td data-label="Phone">{{ booking.user.phone }}</td>
+      <td data-label="Phone" class="phone">{{ booking.user.phone|phone }}</td>
       <td data-label="Service">{{ booking.service.name }}</td>
       <td data-label="Staff">{{ booking.staff|default:"Unassigned" }}</td>
       <td data-label="Date"><time datetime="{{ booking.date|date:'Y-m-d' }}">{{ booking.date|date:"j M Y" }}</time></td>
-      <td data-label="Time"><time datetime="{{ booking.slot|time:'H:i' }}">{{ booking.slot|time:"g:i a" }}</time></td>
-      <td data-label="Price" class="price">₹{{ booking.price|floatformat:"-2" }}</td>
+      <td data-label="Time"><time datetime="{{ booking.slot|time:'H:i' }}">{{ booking.slot|rb_time }}</time></td>
+      <td data-label="Price" class="price">₹{{ booking.price|inr }}</td>
       <td data-label="Status">{% with status=booking.display_status %}<span class="chip chip--{% if status == 'Awaiting completion' %}awaiting-completion{% else %}{{ booking.state }}{% endif %}">{{ status }}</span>{% endwith %}</td>
       <td data-label="Actions">
         {% if booking.state == "confirmed" %}
         <div class="booking-actions">
-          <form method="post" action="{% url 'manager_complete_booking' booking.id %}" data-confirm-title="Mark this booking complete?" data-confirm-label="Complete">
+          <form method="post" action="{% url 'manager_complete_booking' booking.id %}" data-confirm-title="Mark this booking complete?" data-confirm-label="Complete" data-confirm-cancel-label="Not yet">
             {% csrf_token %}
             <button type="submit" class="btn btn--primary">Complete</button>
           </form>
-          <form method="post" action="{% url 'manager_cancel_booking' booking.id %}" data-confirm-title="Cancel booking?" data-confirm-body="Cancel this booking? {% if booking.has_online_payment %}The customer gets a full refund of ₹{{ booking.price|floatformat:'-2' }}.{% else %}No online payment was found, so no refund will be issued.{% endif %}" data-confirm-label="Cancel booking" data-confirm-danger="true">
+          <form method="post" action="{% url 'manager_cancel_booking' booking.id %}" data-confirm-title="Cancel booking?" data-confirm-body="Cancel this booking? {% if booking.has_online_payment %}The customer gets a full refund of ₹{{ booking.price|inr }}.{% else %}No online payment was found, so no refund will be issued.{% endif %}" data-confirm-label="Cancel booking" data-confirm-cancel-label="Keep booking" data-confirm-danger="true">
             {% csrf_token %}
             <button type="submit" class="btn btn--danger">Cancel</button>
           </form>
         </div>
+        {% elif booking.state == "held" %}<span class="muted">Awaiting payment</span>
         {% else %}<span class="muted">No actions</span>{% endif %}
       </td>
     </tr>

@@ -6,7 +6,7 @@ import vm from 'node:vm';
 
 const source = readFileSync(new URL('../../static/js/site.js', import.meta.url), 'utf8');
 
-function setup(responses = []) {
+function setup(responses = [], { mobile = false, stored = null, demo = false, storageError = false } = {}) {
   const nodes = new Map();
   const intervals = new Map();
   const calls = [];
@@ -48,8 +48,9 @@ function setup(responses = []) {
   document.getElementById('cart-link').querySelector = () => badge;
   // Test pages without a demo banner; browser-only persistence is not needed here.
   const getElement = document.getElementById;
-  document.getElementById = id => id === 'demo-toggle' ? null : getElement(id);
+  document.getElementById = id => id === 'demo-toggle' && !demo ? null : getElement(id);
   const window = {
+    matchMedia: () => ({ matches: mobile }),
     Razorpay: class {
       constructor(options) { checkoutOptions = options; }
       open() {}
@@ -57,6 +58,10 @@ function setup(responses = []) {
   };
   vm.runInNewContext(source, {
     window, document,
+    localStorage: {
+      getItem() { if (storageError) throw new Error('Disabled'); return stored; },
+      setItem(key, value) { stored = value; }
+    },
     Date: class extends Date { static now() { return now; } },
     setTimeout() {},
     setInterval: callback => { intervals.set(++nextTimer, callback); return nextTimer; },
@@ -95,9 +100,12 @@ test('CSRF decoding, safe toast text and live cart label', () => {
   assert.equal(document.getElementById('toast-region').children[0], toast);
   RB.setCartCount(5);
   assert.equal(badge.textContent, 5);
+  assert.equal(badge.hidden, false);
   assert.equal(document.getElementById('cart-link').attributes['aria-label'], 'Cart, 5 items');
   RB.setCartCount(-1);
   assert.equal(badge.textContent, 0);
+  assert.equal(badge.hidden, true);
+  assert.equal(document.getElementById('cart-link').attributes['aria-label'], 'Cart, 0 items');
 });
 
 test('hold countdown shrinks to zero and disables only its pay buttons', () => {
@@ -172,15 +180,33 @@ test('confirmation resolves from dialog close and clears stale return values', a
   const { RB, document } = setup();
   const dialog = document.getElementById('confirm-dialog');
   dialog.returnValue = 'confirm';
-  const cancelled = RB.confirm({ title: 'Cancel booking?', body: '₹199 refund', confirmLabel: 'Cancel booking', danger: true });
+  const cancelled = RB.confirm({ title: 'Cancel booking?', body: '₹199 refund', confirmLabel: 'Cancel booking', cancelLabel: 'Keep booking', danger: true });
   assert.equal(dialog.returnValue, '');
+  assert.equal(document.getElementById('confirm-cancel').textContent, 'Keep booking');
   assert.equal(document.getElementById('confirm-submit').className, 'btn btn--danger');
   dialog.open = false;
   dialog.dispatchEvent(new Event('close'));
   assert.equal(await cancelled, false);
   const confirmed = RB.confirm({ title: 'Continue?', body: 'Confirm your choice.' });
+  assert.equal(document.getElementById('confirm-cancel').textContent, 'Cancel');
   dialog.returnValue = 'confirm';
   dialog.open = false;
   dialog.dispatchEvent(new Event('close'));
   assert.equal(await confirmed, true);
 });
+
+for (const [mobile, stored, collapsed, storageError] of [
+  [true, null, true, false], [false, null, false, false],
+  [true, 'false', false, false], [false, 'true', true, false],
+  [true, null, true, true],
+]) {
+  test(`demo default and saved preference (mobile=${mobile}, stored=${stored}, blocked=${storageError})`, () => {
+    const { document } = setup([], { mobile, stored, demo: true, storageError });
+    const details = document.getElementById('demo-details');
+    const toggle = document.getElementById('demo-toggle');
+    assert.equal(details.hidden, collapsed);
+    assert.equal(toggle.attributes['aria-expanded'], String(!collapsed));
+    toggle.dispatchEvent(new Event('click'));
+    assert.equal(details.hidden, !collapsed);
+  });
+}

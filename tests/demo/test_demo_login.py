@@ -6,7 +6,7 @@ from django.test import Client
 pytestmark = pytest.mark.django_db
 
 BANNER = (
-    "Demo site · Payments use Razorpay test mode: card 4111 1111 1111 1111, "
+    "Payments use Razorpay test mode: card 4111 1111 1111 1111, "
     "any future expiry, any CVV, or UPI success@razorpay · Data resets when the server restarts"
     " · Please don't enter real personal details."
 )

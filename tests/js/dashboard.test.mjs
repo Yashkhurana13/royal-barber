@@ -11,7 +11,7 @@ function setup(confirm) {
     dataset = {
       confirmTitle: 'Cancel booking?',
       confirmBody: 'Cancel this booking? The customer gets a full refund of ₹199.',
-      confirmLabel: 'Cancel booking', confirmDanger: 'true'
+      confirmLabel: 'Cancel booking', confirmCancelLabel: 'Keep booking', confirmDanger: 'true'
     };
     posts = 0;
     submit() { this.posts++; }
@@ -42,6 +42,7 @@ test('booking POST waits for confirmation, ignores repeats and submits once afte
   assert.equal(options.title, 'Cancel booking?');
   assert.equal(options.body, 'Cancel this booking? The customer gets a full refund of ₹199.');
   assert.equal(options.confirmLabel, 'Cancel booking');
+  assert.equal(options.cancelLabel, 'Keep booking');
   assert.equal(options.danger, true);
   await submit();
   assert.equal(form.posts, 0);
@@ -65,4 +66,14 @@ test('missing shared JavaScript leaves the native POST fallback available', asyn
   const { event, submit } = setup();
   await submit();
   assert.equal(event.defaultPrevented, false);
+});
+
+test('completion dialog passes its Not yet dismiss label', async () => {
+  let options;
+  const env = setup(async value => { options = value; return false; });
+  env.form.dataset.confirmLabel = 'Complete';
+  env.form.dataset.confirmCancelLabel = 'Not yet';
+  await env.submit();
+  assert.equal(options.cancelLabel, 'Not yet');
+  assert.equal(env.form.posts, 0);
 });

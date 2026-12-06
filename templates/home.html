@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% load static %}
+{% load static rb_format %}
 {% block extra_head %}
 <style>
   .home-hero { display: grid; gap: var(--space-8); padding-block: var(--space-8); align-items: center; }
@@ -37,7 +37,7 @@
   <div>
     <h1 id="home-headline">Elevate your presence</h1>
     <p>Find your signature cut with the barbers at Royal Barber.</p>
-    <p class="muted">{% if shop_is_open %}Open today until {{ shop_closes_at|time:'g a' }}{% else %}Closed today{% endif %}</p>
+    <p class="muted">{% if shop_is_open %}Open today until {{ shop_closes_at|rb_time }}{% else %}Closed today{% endif %}</p>
     <address>Shop No.2, Numaish Camp<br>Saharanpur, 247001</address>
     <a href="#services" class="btn btn--primary">Book a chair</a>
   </div>
@@ -55,8 +55,8 @@
           <h3 id="service-{{ service.id }}">{{ service.name }}</h3>
           {% if service.description %}<p class="home-service-description">{{ service.description }}</p>{% endif %}
           <div class="home-service-meta">
-            <span class="chip">{{ service.formatted_duration }}</span>
-            <span class="price">₹{{ service.price|floatformat:'-2' }}</span>
+            <span class="chip">{{ service.duration|duration }}</span>
+            <span class="price">₹{{ service.price|inr }}</span>
           </div>
           {% if user.is_authenticated and service.id in cart_ids %}
           <button type="button" class="btn btn--primary home-add" data-id="{{ service.id }}" disabled>In cart ✓</button>
@@ -78,7 +78,7 @@
       <dt>Address</dt><dd>Shop No.2, Numaish Camp<br>Saharanpur, 247001</dd>
       <dt>Phone</dt><dd>+91-9898XXXXXX</dd>
       <dt>Email</dt><dd><a href="mailto:info@royalbarber.com">info@royalbarber.com</a></dd>
-      <dt>Opening hours</dt><dd>Monday–Sunday<br>{{ shop_opens_at|time:'g a' }}–{{ shop_closes_at|time:'g a' }}</dd>
+      <dt>Opening hours</dt><dd>Monday–Sunday<br>{{ shop_opens_at|rb_time }}–{{ shop_closes_at|rb_time }}</dd>
     </dl>
     <form class="card home-contact-form" id="contact-form" action="{% url 'contact' %}" method="post" novalidate>
       {% csrf_token %}

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load rb_format %}
 {% block title %}Your cart · Royal Barber{% endblock %}
 
 {% block extra_head %}
@@ -57,7 +58,7 @@
           <li class="cart-service">
             <div class="cart-service-heading">
               <img class="cart-service-image" src="{{ item.service.image_url }}" alt="" width="48" height="48">
-              <h3>{{ item.service.name }}</h3><span class="price">₹{{ item.line_total|floatformat:"-2" }}</span>
+              <h3>{{ item.service.name }}</h3><span class="price">₹{{ item.line_total|inr }}</span>
             </div>
             <div class="cart-service-controls">
               <form class="cart-quantity" method="post" action="{% url 'update_cart_item' item.id %}">
@@ -85,13 +86,13 @@
           {% endwith %}{% endfor %}
         </div>
       </section>
-      <section class="card" aria-labelledby="time-title">
-        <h2 id="time-title">Pick a time</h2>
+      <section class="card scroll-target" id="pick-time" aria-labelledby="time-title">
+        <h2 id="time-title" tabindex="-1">Pick a time</h2>
         <p class="muted cart-chair-key">Outline chairs are free. Filled chairs are taken.</p>
         <div class="cart-times" id="timeGrid" role="group" aria-labelledby="time-title">
           {% for s in chair_slots %}
           <button class="time-slot slot{% if not s.remaining %} slot--full{% endif %}" type="button" data-time="{{ s.time|time:'H:i' }}" aria-pressed="false"{% if not s.remaining %} disabled{% endif %}>
-            <span>{{ s.time|time:"g:i A" }}</span>
+            <span>{{ s.time|rb_time }}</span>
             <span class="chairs" aria-hidden="true">{% for taken in s.chairs %}<span class="chair{% if taken %} chair--taken{% endif %}"></span>{% endfor %}</span>
             <span class="sr-only">{{ s.remaining }} of {{ s.capacity }} chairs free</span>
             {% if not s.remaining %}<span>Full</span>{% endif %}
@@ -110,9 +111,9 @@
     <aside class="card cart-summary" aria-labelledby="summary-title">
       <h2 id="summary-title">Summary</h2>
       <ul class="cart-summary-list" aria-label="Services">
-        {% for item in cart_items %}<li><span>{{ item.service.name }} × {{ item.quantity }}</span><span class="price">₹{{ item.line_total|floatformat:"-2" }}</span></li>{% endfor %}
+        {% for item in cart_items %}<li><span>{{ item.service.name }} × {{ item.quantity }}</span><span class="price">₹{{ item.line_total|inr }}</span></li>{% endfor %}
       </ul>
-      <div class="cart-total"><span>Total</span><span class="price">₹{{ total|floatformat:"-2" }}</span></div>
+      <div class="cart-total"><span>Total</span><span class="price">₹{{ total|inr }}</span></div>
       <button id="bookBtn" class="btn btn--primary" type="button">Book</button>
       <div class="cart-hold" id="cartHold" hidden>
         <p role="status">We’re holding your chairs. <strong class="tabular-nums" data-hold-time></strong></p>
@@ -144,12 +145,14 @@ document.addEventListener('DOMContentLoaded', () => {
   const payBtn = document.getElementById('payBtn');
   const hold = document.getElementById('cartHold');
   let bookingIds = [];
+  if (window.location.hash === '#pick-time') document.getElementById('time-title').focus({ preventScroll: true });
 
   document.getElementById('calendarStrip').addEventListener('click', event => {
     const button = event.target.closest('[data-date]');
     if (!button || button.disabled) return;
     const url = new URL(window.location.href);
     url.searchParams.set('date', button.dataset.date);
+    url.hash = 'pick-time';
     window.location.href = url.toString();
   });
   document.getElementById('timeGrid').addEventListener('click', event => {
