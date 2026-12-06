@@ -2,7 +2,6 @@ from django.shortcuts import render
 from .models import Service
 # Create your views here.
 from booking.models import CartItem
-from django.utils.timezone import localtime
 
 def home(request):
     services = Service.objects.all()

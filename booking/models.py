@@ -1,7 +1,6 @@
 from django.db import models
 from django.conf import settings
-from django.utils.timezone import now
-from datetime import timedelta, time,datetime
+from datetime import time,datetime
 from dashboard.models import Service  
 from django.utils import timezone
 

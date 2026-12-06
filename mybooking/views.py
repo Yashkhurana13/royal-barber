@@ -1,7 +1,6 @@
 from datetime import datetime, timedelta
 
 from django.contrib.auth.decorators import login_required
-from django.http import JsonResponse, HttpResponseForbidden
 from django.shortcuts import render, get_object_or_404, redirect
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -63,10 +62,6 @@ def my_bookings(request):
 
 
 from django.contrib import messages
-from django.shortcuts import redirect, get_object_or_404
-from django.views.decorators.http import require_POST
-from django.contrib.auth.decorators import login_required
-from decimal import Decimal
 import razorpay
 from payment.models import Payment
 from payment.services import get_razorpay_client
