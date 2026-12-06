@@ -9,12 +9,42 @@ def test_prompt_lists_services_from_db(make_service):
 
     make_service()
     make_service(name="Long treatment", minutes=90)
+    make_service(name="Premium treatment", price="9999.00", minutes=120)
     prompt = build_prompt("hi")
     assert "Haircut" in prompt
     assert "₹199" in prompt
+    assert "199.00" not in prompt
+    assert "₹9,999" in prompt
     assert "25 min" in prompt
-    assert "1 hour 30 min" in prompt
+    assert "1 hr 30 min" in prompt
+    assert "2 hours" in prompt
     assert "User: hi" in prompt
+
+
+@pytest.mark.django_db
+def test_prompt_uses_footer_contact_and_policy_hours(client, monkeypatch):
+    from assistant.prompt import build_prompt
+    from booking import services
+
+    prompt = build_prompt("Where and when?")
+    footer = client.get("/").content.decode().split('<footer class="site-footer">')[1].split("</footer>")[0]
+    for detail in ("+91 9876XXXXXX", "Numaish Camp, Saharanpur"):
+        assert detail in footer
+        assert detail in prompt
+    assert "Daily · 10:00 am–9:00 pm" in prompt
+    assert "99999-88888" not in prompt
+    monkeypatch.setattr(services, "SLOT_START_HOUR", 8)
+    monkeypatch.setattr(services, "SLOT_END_HOUR", 20)
+    assert "Daily · 8:00 am–8:00 pm" in build_prompt("Hours?")
+
+
+@pytest.mark.django_db
+def test_prompt_explains_strict_cancellation_cutoff():
+    from assistant.prompt import build_prompt
+
+    prompt = build_prompt("Can I cancel?")
+    assert "more than 24 hours before" in prompt
+    assert "exactly 24 hours" in prompt
 
 
 @pytest.mark.django_db
@@ -25,6 +55,7 @@ def test_no_api_key_returns_canned_reply(client, settings, monkeypatch):
     response = client.post("/ai/ask", {"message": "hi"}, content_type="application/json")
     assert response.status_code == 200
     assert "contact us" in response.json()["answer"].lower()
+    assert "+91 9876XXXXXX" in response.json()["answer"]
     get_client.assert_not_called()
 
 
@@ -47,6 +78,7 @@ def test_sdk_uses_configured_model_and_prompt(client, settings, sdk, make_servic
     assert kwargs["model"] == "configured-model"
     assert "Haircut" in kwargs["contents"]
     assert "User: hi" in kwargs["contents"]
+    assert kwargs["config"]["temperature"] == 0
 
 
 @pytest.mark.django_db

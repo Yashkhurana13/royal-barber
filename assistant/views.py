@@ -7,6 +7,8 @@ from django.http import JsonResponse
 from django.views.decorators.http import require_POST
 from google import genai
 
+from dashboard.context_processors import salon_details
+
 from .prompt import build_prompt
 
 logger = logging.getLogger(__name__)
@@ -42,11 +44,12 @@ def ask_ai(request):
     if not settings.GEMINI_API_KEY:
         return JsonResponse({
             "success": True,
-            "answer": "Please contact us directly at 99999-88888 for salon details and bookings.",
+            "answer": f"Please contact us directly at {salon_details(request)['salon_phone']} for salon details and bookings.",
         })
     try:
         response = get_client().models.generate_content(
             model=settings.GEMINI_MODEL, contents=build_prompt(msg),
+            config={"temperature": 0},
         )
         return JsonResponse({"success": True, "answer": response.text.strip()})
     except Exception:

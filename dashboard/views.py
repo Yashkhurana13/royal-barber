@@ -12,11 +12,12 @@ def home(request):
     services = Service.objects.all()
     cart_ids = set(CartItem.objects.filter(user=request.user).values_list("service_id", flat=True)) if request.user.is_authenticated else set()
     hours = shop_hours(request)
-    now = timezone.localtime().time()
+    now = timezone.localtime(timezone.now(), timezone.get_default_timezone()).time()
     return render(request, "home.html", {
         "services": services,
         "cart_ids": cart_ids,
         "shop_is_open": hours["shop_opens_at"] <= now < hours["shop_closes_at"],
+        "shop_opens_today": now < hours["shop_opens_at"],
     })
 
 
@@ -33,7 +34,6 @@ def demo_login(request, role):
     )
     login(request, user)
     return redirect(destination)
-
 
 
 
