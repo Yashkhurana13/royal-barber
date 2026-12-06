@@ -1,119 +1,119 @@
+import logging
+
 from django.http import JsonResponse
 from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth.hashers import make_password
 from django.views.decorators.http import require_POST
 from django.conf import settings
-from .models import CustomUser, OTP
-from twilio.rest import Client
-from django.shortcuts import redirect
+from . import otp
+from .models import CustomUser
+from .phone import normalize_phone
 
+logger = logging.getLogger(__name__)
 
 
 @require_POST
 def usersignup(request):
-    phone = request.POST.get("phone")
+    phone = normalize_phone(request.POST.get("phone", ""))
     email = request.POST.get("email")
     name = request.POST.get("username")
     password = request.POST.get("password")
     confirm_password = request.POST.get("confirm_password")
-    
+
+    if not phone or not password:
+        return JsonResponse({"success": False, "error": "Phone and password required"})
+
     if password != confirm_password:
         return JsonResponse({"success": False, "error": "Passwords do not match"})
-    if password and len(password) < 6: 
-        return JsonResponse({"success": False, "error": "Password must be at least 6 characters"})
+    if password and len(password) < 6:
+        return JsonResponse(
+            {"success": False, "error": "Password must be at least 6 characters"}
+        )
     if password and len(password) > 20:
-        return JsonResponse({"success": False, "error": "Password must be at most 20 characters"})
+        return JsonResponse(
+            {"success": False, "error": "Password must be at most 20 characters"}
+        )
     if password and password.isspace():
-        return JsonResponse({"success": False, "error": "Password cannot be only spaces"})
-    
-    if password and (not any(c.islower() for c in password) or not any(c.isupper() for c in password) or not any(c.isdigit() for c in password)):
-        return JsonResponse({"success": False, "error": "Password must contain at least one lowercase letter, one uppercase letter, and one digit"})
+        return JsonResponse(
+            {"success": False, "error": "Password cannot be only spaces"}
+        )
+
+    if password and (
+        not any(c.islower() for c in password)
+        or not any(c.isupper() for c in password)
+        or not any(c.isdigit() for c in password)
+    ):
+        return JsonResponse(
+            {
+                "success": False,
+                "error": "Password must contain at least one lowercase letter, one uppercase letter, and one digit",
+            }
+        )
     if CustomUser.objects.filter(email=email).exists():
-        return JsonResponse({"success": False,"error": "Email already registered"})
-    
-    if phone and not phone.startswith("+91"):
-        phone = "+91" + phone
+        return JsonResponse({"success": False, "error": "Email already registered"})
 
     if CustomUser.objects.filter(phone=phone).exists():
         return JsonResponse({"success": False, "error": "Phone already registered"})
-    
-    
 
-    #otp
-    otp_code = OTP.generate_otp()
-    print(otp_code)
-    OTP.objects.create(phone=phone, code=otp_code)
-
-    
     try:
-        client = Client(settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN)
-        client.messages.create(
-            body=f"Your Royal Barber OTP is {otp_code}",
-            from_=settings.TWILIO_PHONE_NUMBER,
-            to=phone 
+        otp_code = otp.issue_otp(phone)
+    except otp.OtpRateLimited:
+        return JsonResponse(
+            {
+                "success": False,
+                "error": "Too many OTP requests. Please try again later.",
+            },
+            status=429,
         )
-    except Exception as e:
-        print("Twilio error:", e)
-        return JsonResponse({"success": False, "error": "Failed to send OTP"})
+    except Exception:
+        logger.exception("Could not send signup OTP")
+        return JsonResponse(
+            {"success": False, "error": "Could not send OTP. Please try again."}
+        )
 
-    
     request.session["pending_user"] = {
         "phone": phone,
         "email": email,
         "name": name,
-        "password": password
+        "password": make_password(password),
     }
 
-    return JsonResponse({"success": True, "otp_required": True})
-
-
-
-
-
-
+    data = {"success": True, "otp_required": True}
+    if settings.OTP_BACKEND == "demo":
+        data["demo_otp"] = otp_code
+    return JsonResponse(data)
 
 
 @require_POST
 def verify_otp(request):
-    phone = request.POST.get("phone")
-    code = request.POST.get("otp")
-    if phone and not phone.startswith("+91"):
-        phone = "+91" + phone
-    
-    otp_obj = OTP.objects.filter(phone=phone, code=code).last()
-    if not otp_obj or not otp_obj.is_valid():
-        return JsonResponse({"success": False, "error": "Invalid or expired OTP"})
-
+    phone = normalize_phone(request.POST.get("phone", ""))
+    code = request.POST.get("otp", "")
     pending_user = request.session.get("pending_user")
     if not pending_user or pending_user["phone"] != phone:
         return JsonResponse({"success": False, "error": "Session expired"})
 
-    
-    user = CustomUser.objects.create_user(
+    if not otp.verify_otp(phone, code):
+        return JsonResponse({"success": False, "error": "Invalid or expired OTP"})
+
+    user = CustomUser(
         phone=pending_user["phone"],
         email=pending_user["email"],
         name=pending_user["name"],
-        password=pending_user["password"]
     )
+    user.password = pending_user["password"]
+    user.save()
 
-    login(request, user)  
+    login(request, user)
     del request.session["pending_user"]
 
     return JsonResponse({"success": True})
 
 
-
-
-
-
-
-
 @require_POST
 def userlogin(request):
-    phone = request.POST.get("phone")
+    phone = normalize_phone(request.POST.get("phone", ""))
     password = request.POST.get("password")
-    if phone and not phone.startswith("+91"):
-        phone = "+91" + phone
-        
+
     if not phone or not password:
         return JsonResponse({"success": False, "error": "Phone and password required"})
 
@@ -125,23 +125,10 @@ def userlogin(request):
         return JsonResponse({"success": False, "error": "Invalid credentials"})
 
 
-
-
-
-
-
-
-
 @require_POST
 def userlogout(request):
     logout(request)
-    redirect("/")
     return JsonResponse({"success": True})
-    
-
-
-
-
 
 
 def current_user(request):
