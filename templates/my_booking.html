@@ -1,117 +1,113 @@
 {% extends "base.html" %}
-{% load static %}
-{% block title %}My Bookings{% endblock %}
+{% block title %}My bookings{% endblock %}
+
+{% block extra_head %}
+<style>
+  .my-bookings { max-width: 60rem; padding-block: var(--space-12); }
+  .my-bookings__section { margin-top: var(--space-8); }
+  .my-bookings__list { list-style: none; margin: 0; padding: 0; }
+  .my-bookings__header, .my-bookings__actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4); }
+  .my-bookings__header h3 { margin: 0; min-width: 0; }
+  .my-bookings__details { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-8); margin-block: var(--space-6); }
+  .my-bookings__details dt { color: var(--sage-text); font-size: .875rem; }
+  .my-bookings__details dd { margin: 0; }
+  .my-bookings__actions .price { font-size: 1.5rem; font-weight: 600; }
+  .my-bookings__actions form { margin: 0; }
+  .my-bookings__hold { margin-top: var(--space-6); }
+  .my-bookings__hold p { margin-bottom: var(--space-2); }
+  .my-bookings__hold .btn { margin-top: var(--space-4); }
+</style>
+{% endblock %}
 
 {% block content %}
-<div class="container" style="margin-top: 100px; margin-bottom: 300px;">
-  <h1>My Bookings</h1>
-
-  {% if active_bookings %}
-    <section class="section">
-      <h2>Active</h2>
-      <ul class="booking-list">
-        {% for ctx in active_bookings %}
-          {% with b=ctx.obj %}
-          <li class="booking-card active">
-            <div class="row">
-              <div class="left">
-                <div class="service">{{ b.service.name }}</div>
-                <div class="dt">{{ b.date|date:"D, M j, Y" }} at {{ b.slot|time:"H:i" }}</div>
-                <div class="status">
-                  Status:
-                  <span class="badge badge-{{ b.state }}">{{ b.display_status }}</span>
-
-                </div>
-
-                <div class="meta">
-                  {% if b.staff %}
-                    <span>Staff: {{ b.staff }}</span>
-                  {% endif %}
-                </div>
-              </div>
-
-              <div class="right">
-                <div class="price">₹ {{ b.price }}</div>
-
-                {% if ctx.can_cancel %}
-                  <form method="post" action="{% url 'cancel_booking' b.pk %}" onsubmit="return confirm('Cancel this booking?');">
-                    {% csrf_token %}
-                    <button type="submit" class="btn btn-cancel" style="margin-top: 10px;" aria-label="Cancel {{ b.service.name }} booking">Cancel</button>
-                  </form>
-                {% endif %}
-              </div>
+<div class="site-container my-bookings">
+  <h1>My bookings</h1>
+  {% if active_bookings or past_bookings %}
+    {% for title, bookings in booking_sections %}
+    <section class="my-bookings__section" aria-labelledby="bookings-{{ title|lower }}">
+      <h2 id="bookings-{{ title|lower }}">{{ title }}</h2>
+      {% if bookings %}
+      <ul class="stack my-bookings__list">
+        {% for ctx in bookings %}
+        {% with b=ctx.obj %}
+        <li class="card">
+          <article aria-labelledby="booking-{{ b.pk }}">
+            <div class="my-bookings__header">
+              <h3 id="booking-{{ b.pk }}">{{ b.service.name }}</h3>
+              <span class="chip chip--{{ b.state }}">{{ b.get_state_display|lower|capfirst }}</span>
             </div>
-          </li>
-          {% endwith %}
+            <dl class="my-bookings__details">
+              <div><dt>Date and time</dt><dd><time datetime="{{ b.date|date:'Y-m-d' }}T{{ b.slot|time:'H:i:s' }}">{{ b.date|date:"D, M j, Y" }} at {{ b.slot|time:"H:i" }}</time></dd></div>
+              <div><dt>Staff</dt><dd>{{ b.staff|default:"We'll assign your barber" }}</dd></div>
+            </dl>
+            {% if b.display_status != b.get_state_display %}<p class="muted">{{ b.display_status }}</p>{% endif %}
+            <div class="my-bookings__actions">
+              <span class="price">₹{{ ctx.price }}</span>
+              {% if ctx.can_cancel %}
+              <form method="post" action="{% url 'cancel_booking' b.pk %}" data-cancel-booking data-refund-text="{{ ctx.refund_text }}">
+                {% csrf_token %}
+                <button type="submit" class="btn btn--danger" aria-label="Cancel {{ b.service.name }} booking">Cancel</button>
+              </form>
+              {% endif %}
+            </div>
+            {% if ctx.can_pay %}
+            <div class="my-bookings__hold" data-expires-at="{{ b.hold_expires_at|date:'c' }}">
+              <p class="muted">Pay before your hold expires · <span class="tabular-nums" data-hold-time>Time remaining</span></p>
+              <div class="hold-bar-track" aria-hidden="true"><div class="hold-bar"></div></div>
+              <button type="button" class="btn btn--primary" data-pay="{{ b.pk }}" aria-label="Pay now for {{ b.service.name }}">Pay now</button>
+              <noscript><p>Turn on JavaScript to pay for this booking.</p></noscript>
+            </div>
+            {% elif b.state == "held" %}
+            <p class="muted my-bookings__hold">Your hold expired. <a href="/#services">Book a chair</a> to choose another time.</p>
+            {% endif %}
+          </article>
+        </li>
+        {% endwith %}
         {% endfor %}
       </ul>
+      {% else %}
+      <p class="muted">No {{ title|lower }} bookings yet.</p>
+      {% endif %}
     </section>
+    {% endfor %}
+  {% else %}
+    <div class="empty-state">
+      <h2>No bookings yet</h2>
+      <p>Choose a service and find a time for your next visit.</p>
+      <a class="btn btn--primary" href="/#services">Book a chair</a>
+    </div>
   {% endif %}
-
-  <section class="section" style="margin-bottom: 200px;">
-    <h2>Past</h2>
-    {% if past_bookings %}
-      <ul class="booking-list">
-        {% for ctx in past_bookings %}
-          {% with b=ctx.obj %}
-          <li class="booking-card past">
-            <div class="row">
-              <div class="left">
-                <div class="service">{{ b.service.name }}</div>
-                <div class="dt">{{ b.date|date:"D, M j, Y" }} at {{ b.slot|time:"H:i" }}</div>
-                <div class="status">
-                  Status:
-                  <span class="badge badge-{{ b.state }}">{{ b.display_status }}</span>
-
-                </div>
-
-                <div class="meta">
-                  {% if b.staff %}
-                    <span>Staff: {{ b.staff }}</span>
-                  {% endif %}
-                </div>
-              </div>
-
-              <div class="right">
-                <div class="price">₹ {{ b.price }}</div>
-              </div>
-            </div>
-          </li>
-          {% endwith %}
-        {% endfor %}
-      </ul>
-    {% else %}
-      <p>No past bookings yet.</p>
-    {% endif %}
-  </section>
 </div>
+{% endblock %}
 
-<style>
-  .container { max-width: 960px; padding: 0 16px; margin-top: 100px;}
-  .section { margin-top: 24px; }
-  .booking-list { list-style: none; margin: 0; padding: 0; }
-  .booking-card { border: 1px solid #eee; border-radius: 8px; padding: 12px 16px; margin-bottom: 12px; background: #fff; }
-  .booking-card.active { border-color: #cce5ff; }
-  .booking-card.past { opacity: 0.95; }
-  .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-  .left { min-width: 0; }
-  .service { font-weight: 600; }
-  .dt { color: #666; margin-top: 4px; }
-  .price { font-weight: 600; text-align: right; }
-  .badge { padding: 2px 8px; border-radius: 999px; font-size: 12px; text-transform: capitalize; }
-  .badge-confirmed { background: #eaf5ff; color: #0b6efd; }
-  .badge-held { background: #fff3cd; color: #8a6d3b; }
-  .badge-completed { background: #e2f7e1; color: #2e7d32; }
-  .badge-cancelled { background: #fde2e1; color: #c62828; }
-  
-  
-  .badge-unpaid { background: #ffe4e6; color: #b91c1c; }          /* red */
-  .badge-paid { background: #dcfce7; color: #166534; }            /* green */
-  .badge-refund_pending { background: #fff7ed; color: #b45309; }  /* orange */
-  .badge-refunded { background: #e0e7ff; color: #3730a3; }        /* indigo */
+{% block scripts %}
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    const RB = window.RB;
+    if (!RB) return;
 
-  .btn { padding: 8px 12px; border: 0; border-radius: 6px; cursor: pointer; }
-  .btn-cancel { background: #f8d7da; color: #842029; }
-  .btn-cancel[disabled] { opacity: .6; cursor: not-allowed; }
-</style>
+    document.querySelectorAll('.my-bookings [data-pay]').forEach(button => {
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          if (await RB.payBookings([Number(button.dataset.pay)])) window.location.reload();
+        } finally {
+          button.disabled = Date.parse(button.closest('[data-expires-at]').dataset.expiresAt) <= Date.now();
+        }
+      });
+    });
+
+    document.querySelectorAll('.my-bookings [data-cancel-booking]').forEach(form => {
+      form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (await RB.confirm({
+          title: 'Cancel this booking?',
+          body: form.dataset.refundText,
+          confirmLabel: 'Cancel booking',
+          danger: true
+        })) form.submit();
+      });
+    });
+  });
+</script>
 {% endblock %}
