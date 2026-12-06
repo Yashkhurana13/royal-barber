@@ -437,6 +437,7 @@
             <div id="otp-error" class="error"></div>
           <span class="close" data-modal="otp">&times;</span>
           <h2>Verify OTP</h2>
+          <p id="demo-otp-hint" aria-live="polite"></p>
           <form id="otp-form">
             {% csrf_token %}
             <input type="text" name="otp" placeholder="Enter OTP" required><br>
@@ -611,6 +612,7 @@
               modals.signup.style.display = "none";
               toast("OTP sent to your phone.","success");
               document.getElementById("otp-phone").value = formData.get("phone");
+              document.getElementById("demo-otp-hint").textContent = data.demo_otp ? `Demo OTP: ${data.demo_otp}` : "";
             } else {
               document.getElementById("signup-error").innerText = data.error || "Signup failed.";
             }
