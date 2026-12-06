@@ -149,3 +149,12 @@ def test_seed_demo_keeps_superusers():
     assert admin.is_superuser and admin.is_staff
     assert admin.name == "Owner"
     assert admin.password == original_password
+
+
+
+def test_seeded_services_have_descriptions():
+    call_command("seed_demo")
+
+    descriptions = list(Service.objects.values_list("description", flat=True))
+    assert len(descriptions) == 8
+    assert all(description and description.strip() for description in descriptions)

@@ -273,7 +273,7 @@
                 <img src="{{ service.image_url }}" alt="{{ service.name }}">
                 <div class="service-info">
                   <h3>{{ service.name }}</h3>
-                  <p>{{ service.description }}</p>
+                  <p>{{ service.description|default_if_none:"" }}</p>
                   <div><p>{{ service.formatted_duration }}</p></div>
                   <span class="price">Rs.{{ service.price }}</span>
       

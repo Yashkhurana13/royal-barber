@@ -8,7 +8,7 @@ pytestmark = pytest.mark.django_db
 BANNER = (
     "Demo site · Payments use Razorpay test mode: card 4111 1111 1111 1111, "
     "any future expiry, any CVV, or UPI success@razorpay · Data resets when the server restarts"
-    " Please don't enter real personal details."
+    " · Please don't enter real personal details."
 )
 
 
@@ -85,3 +85,17 @@ def test_home_renders_with_debug_false_and_demo_on(client, settings):
     assert BANNER in response.content.decode()
     assert b'src="/static/images/hero.jpg"' in response.content
     assert b'src="/static/images/services/haircut.jpg"' in response.content
+
+
+
+@pytest.mark.parametrize("description", [None, ""])
+def test_home_hides_empty_service_description(client, make_service, description):
+    service = make_service(name="Service without description")
+    service.description = description
+    service.save()
+
+    response = client.get("/")
+
+    assert response.status_code == 200
+    assert b"Service without description" in response.content
+    assert b">None<" not in response.content

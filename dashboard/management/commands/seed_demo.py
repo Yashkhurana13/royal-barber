@@ -39,18 +39,18 @@ class Command(BaseCommand):
         User.objects.filter(is_superuser=False).delete()
 
         services = []
-        for name, price, minutes, slug in (
-            ("Haircut", 199, 25, "haircut"),
-            ("Beard trim & styling", 199, 20, "beard-trim"),
-            ("Facial", 499, 30, "facial"),
-            ("Hair wash", 199, 20, "hair-wash"),
-            ("Shaving", 199, 20, "shaving"),
-            ("Hair colour", 399, 40, "hair-colour"),
-            ("Kids haircut", 149, 20, "kids-haircut"),
-            ("Groom package", 9999, 120, "groom-package"),
+        for name, price, minutes, slug, description in (
+            ("Haircut", 199, 25, "haircut", "Classic or modern cut, finished with a wash and style."),
+            ("Beard trim & styling", 199, 20, "beard-trim", "Beard trimmed and shaped to your preferred length."),
+            ("Facial", 499, 30, "facial", "Face cleansed, exfoliated, and moisturised."),
+            ("Hair wash", 199, 20, "hair-wash", "Hair washed with shampoo and conditioner."),
+            ("Shaving", 199, 20, "shaving", "A close shave with shaving cream and a fresh blade."),
+            ("Hair colour", 399, 40, "hair-colour", "Hair coloured in your chosen shade."),
+            ("Kids haircut", 149, 20, "kids-haircut", "A haircut for children, trimmed to the style you choose."),
+            ("Groom package", 9999, 120, "groom-package", "Haircut, shave, facial, and styling for the wedding day."),
         ):
             services.append(Service.objects.create(
-                name=name, price=price, duration=timedelta(minutes=minutes),
+                name=name, price=price, duration=timedelta(minutes=minutes), description=description,
                 static_image=f"images/services/{slug}.jpg",
             ))
 
