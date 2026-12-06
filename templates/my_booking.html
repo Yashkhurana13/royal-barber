@@ -36,7 +36,7 @@
                 {% if ctx.can_cancel %}
                   <form method="post" action="{% url 'cancel_booking' b.pk %}" onsubmit="return confirm('Cancel this booking?');">
                     {% csrf_token %}
-                    <button type="submit" class="btn btn-cancel" style="margin-top: 10px;">Cancel</button>
+                    <button type="submit" class="btn btn-cancel" style="margin-top: 10px;" aria-label="Cancel {{ b.service.name }} booking">Cancel</button>
                   </form>
                 {% endif %}
               </div>

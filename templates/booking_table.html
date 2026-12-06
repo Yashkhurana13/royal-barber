@@ -24,8 +24,14 @@
             <td><span class="badge {{ booking.state }}">{{ booking.display_status }}</span></td>
             <td>
               {% if booking.state == "confirmed" %}
-                <a href="{% url 'update_booking_status' booking.id 'completed' %}" class="btn btn-success">Complete</a>
-                <a href="{% url 'update_booking_status' booking.id 'cancelled' %}" class="btn btn-danger">Cancel</a>
+                <form method="post" action="{% url 'manager_complete_booking' booking.id %}" class="booking-action">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-success">Complete</button>
+                </form>
+                <form method="post" action="{% url 'manager_cancel_booking' booking.id %}" class="booking-action">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-danger">Cancel</button>
+                </form>
               {% elif booking.state == "completed" %}
                 <span class="badge completed">Completed</span>
               {% elif booking.state == "cancelled" %}
@@ -39,6 +45,3 @@
       </tbody>
     </table>
   </div>
-  
-    
-  
