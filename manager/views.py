@@ -10,6 +10,7 @@ from django.views.decorators.http import require_POST
 
 from booking.models import Booking
 from booking.state import IllegalTransition
+from dashboard.templatetags.rb_format import inr
 from payment import refunds
 from payment.models import Payment
 
@@ -112,7 +113,7 @@ def cancel_booking(request, booking_id):
         messages.error(request, "Refund could not be started. Please try again or contact us.")
     else:
         if result.refund_issued:
-            messages.success(request, f"Booking cancelled. Refund of ₹{result.amount} initiated.")
+            messages.success(request, f"Booking cancelled. Refund of ₹{inr(result.amount)} initiated.")
         else:
             messages.success(request, "Booking cancelled (no online payment found).")
     return redirect("dashboard")

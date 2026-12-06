@@ -11,8 +11,8 @@ pytestmark = pytest.mark.django_db
 
 @pytest.mark.parametrize("hour, minute, expected", [
     (7, 59, "Closed today"),
-    (8, 0, "Open today until 8 p.m."),
-    (19, 59, "Open today until 8 p.m."),
+    (8, 0, "Open today until 8:00 pm"),
+    (19, 59, "Open today until 8:00 pm"),
     (20, 0, "Closed today"),
 ])
 def test_home_renders_hero_and_policy_hours(client, monkeypatch, time_machine, hour, minute, expected):

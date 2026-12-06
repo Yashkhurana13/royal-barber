@@ -20,18 +20,21 @@
     const count = Math.max(0, Math.floor(Number(n) || 0));
     const link = document.querySelector('.cart-link');
     if (!link) return;
-    link.querySelector('.cart-badge').textContent = count;
+    const badge = link.querySelector('.cart-badge');
+    badge.textContent = count;
+    badge.hidden = count === 0;
     link.setAttribute('aria-label', `Cart, ${count} items`);
   };
   // Existing home-page scripts call these helpers until their redesign lands.
   window.updateCartBadge = RB.setCartCount;
   window.toast = RB.toast;
 
-  RB.confirm = ({ title, body, confirmLabel = 'Confirm', danger = false }) => new Promise(resolve => {
+  RB.confirm = ({ title, body, confirmLabel = 'Confirm', cancelLabel = 'Cancel', danger = false }) => new Promise(resolve => {
     const dialog = document.getElementById('confirm-dialog');
     if (dialog.open) { resolve(false); return; }
     document.getElementById('confirm-title').textContent = title;
     document.getElementById('confirm-body').textContent = body;
+    document.getElementById('confirm-cancel').textContent = cancelLabel;
     const submit = document.getElementById('confirm-submit');
     submit.textContent = confirmLabel;
     submit.className = `btn ${danger ? 'btn--danger' : 'btn--primary'}`;
@@ -155,10 +158,16 @@
     const details = document.getElementById('demo-details');
     const setCollapsed = collapsed => {
       details.hidden = collapsed;
+      details.dataset.expanded = String(!collapsed);
       demoToggle.setAttribute('aria-expanded', String(!collapsed));
       demoToggle.textContent = collapsed ? 'Show demo details' : 'Hide demo details';
     };
-    try { setCollapsed(localStorage.getItem('rb-demo-collapsed') === 'true'); } catch { /* Storage may be disabled. */ }
+    let collapsed = window.matchMedia('(max-width: 767px)').matches;
+    try {
+      const saved = localStorage.getItem('rb-demo-collapsed');
+      if (saved !== null) collapsed = saved === 'true';
+    } catch { /* Keep the responsive default when storage is disabled. */ }
+    setCollapsed(collapsed);
     demoToggle.addEventListener('click', () => {
       setCollapsed(!details.hidden);
       try { localStorage.setItem('rb-demo-collapsed', String(details.hidden)); } catch { /* Collapse still works. */ }

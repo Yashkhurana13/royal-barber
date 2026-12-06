@@ -6,14 +6,14 @@ import vm from 'node:vm';
 const template = readFileSync(new URL('../../templates/my_booking.html', import.meta.url), 'utf8');
 const source = template.match(/<script>([\s\S]*?)<\/script>/)[1];
 
-function setup({ payment = false, confirmed = false, expired = false } = {}) {
+function setup({ payment = false, confirmed = false, expired = false, ids = [42] } = {}) {
   const events = new Map();
   const paidIds = [];
   const confirmations = [];
   let reloads = 0;
   let submissions = 0;
   const button = {
-    dataset: { pay: '42' }, disabled: false,
+    dataset: { pay: JSON.stringify(ids) }, disabled: false,
     addEventListener: (name, handler) => events.set(`pay:${name}`, handler),
     closest: () => ({ dataset: { expiresAt: expired ? '2000-01-01T00:00:00Z' : '2099-01-01T00:00:00Z' } })
   };
@@ -74,7 +74,15 @@ for (const confirmed of [false, true]) {
     assert.equal(page.confirmations[0].title, 'Cancel this booking?');
     assert.equal(page.confirmations[0].body, page.form.dataset.refundText);
     assert.equal(page.confirmations[0].confirmLabel, 'Cancel booking');
+    assert.equal(page.confirmations[0].cancelLabel, 'Keep booking');
     assert.equal(page.confirmations[0].danger, true);
     assert.equal(page.submissions(), Number(confirmed));
   });
 }
+
+test('Pay now sends every booking in the checkout group', async () => {
+  const page = setup({ payment: { success: true }, ids: [42, 43] });
+  await page.pay();
+  assert.deepEqual(page.paidIds, [42, 43]);
+  assert.equal(page.reloads(), 1);
+});

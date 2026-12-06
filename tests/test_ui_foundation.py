@@ -48,7 +48,7 @@ def test_base_shared_controls_and_assets(client):
     assert 'id="menu-toggle"' in html
     assert 'aria-expanded="false" aria-controls="nav-menu"' in html
     assert 'aria-label="Cart, 0 items"' in html
-    assert 'id="cart-count"' in html
+    assert 'id="cart-count" aria-hidden="true" hidden>0</span>' in html
     assert 'id="toast-region" role="status" aria-live="polite"' in html
     assert '<dialog class="dialog" id="confirm-dialog"' in html
     assert 'aria-labelledby="confirm-title" aria-describedby="confirm-body"' in html
@@ -95,8 +95,8 @@ def test_footer_current_year_and_policy_hours(client, now, monkeypatch, settings
     }
     html = client.get("/").content.decode()
     assert f'&copy; {timezone.localdate().year} Royal Barber.' in html
-    assert '<time datetime="08:00">8 a.m.</time>' in html
-    assert '<time datetime="20:00">8 p.m.</time>' in html
+    assert '<time datetime="08:00">8:00 am</time>' in html
+    assert '<time datetime="20:00">8:00 pm</time>' in html
     assert 'class="social-icons"' not in html
 
 
@@ -135,3 +135,17 @@ def test_password_reset_confirm_preserves_form_errors_and_submission(client, cus
     assert b"Your password has been reset successfully." in complete.content
     customer.refresh_from_db()
     assert customer.check_password(password)
+
+
+@pytest.mark.django_db
+def test_demo_banner_details_do_not_hide_login_buttons(client, settings):
+    import re
+
+    settings.DEMO_MODE = True
+    html = client.get('/').content.decode()
+    assert html.count('Demo site') == 1
+    assert '<strong>Demo site</strong> · test payments only' in html
+    details = re.search(r'<div id="demo-details"[^>]*>(.*?)</div>', html, re.S).group(1)
+    assert 'Payments use Razorpay test mode' in details
+    assert 'Try as' not in details
+    assert html.count('Try as') == 2

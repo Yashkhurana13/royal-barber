@@ -1,10 +1,11 @@
 {% extends "base.html" %}
+{% load rb_format %}
 {% block title %}Dashboard · Royal Barber{% endblock %}
 {% block extra_head %}
 <style>
 .dashboard { padding-block: var(--space-8) var(--space-12); }
 .dashboard-header { margin-bottom: var(--space-8); }
-.dashboard-tools { display: grid; gap: var(--space-4); }
+.dashboard-tools { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: start; gap: var(--space-4); }
 .dashboard-tools details { min-width: 0; }
 .dashboard-tools summary { width: fit-content; }
 .dashboard-tools summary::marker { content: ''; }
@@ -15,13 +16,11 @@
 .manager-form input[type='checkbox'] { width: 1.25rem; min-height: 1.25rem; margin-block: var(--space-3); }
 .dashboard-section { margin-top: var(--space-8); }
 .dashboard-section h2 { margin-bottom: var(--space-2); }
-.dashboard .table { table-layout: fixed; }
-.dashboard .chip { max-width: 100%; }
+.dashboard .table { table-layout: auto; }
 .dashboard .booking-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); min-width: 0; }
 .dashboard .booking-actions form { margin: 0; max-width: 100%; }
 .dashboard .booking-actions .btn { max-width: 100%; padding-inline: var(--space-3); }
 @media (min-width: 768px) {
-  .dashboard-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   .dashboard .table th, .dashboard .table td { padding: var(--space-3) var(--space-2); }
 }
 </style>
@@ -54,7 +53,7 @@
   {% for section in booking_sections %}
   <section class="dashboard-section" aria-labelledby="{{ section.id }}-title">
     <h2 id="{{ section.id }}-title">{{ section.title }}</h2>
-    {% if section.bookings %}<p class="muted tabular-nums">{{ section.bookings|length }} booking{{ section.bookings|length|pluralize }} · ₹{{ section.total|floatformat:"-2" }}</p>{% endif %}
+    {% if section.bookings %}<p class="muted tabular-nums">{{ section.bookings|length }} booking{{ section.bookings|length|pluralize }} · ₹{{ section.total|inr }}</p>{% endif %}
     {% include 'booking_table.html' with bookings=section.bookings empty_message=section.empty_message section_title=section.title csrf_token=csrf_token only %}
   </section>
   {% endfor %}
@@ -74,6 +73,7 @@ document.addEventListener('DOMContentLoaded', () => {
           title: form.dataset.confirmTitle,
           body: form.dataset.confirmBody || '',
           confirmLabel: form.dataset.confirmLabel,
+          cancelLabel: form.dataset.confirmCancelLabel,
           danger: form.dataset.confirmDanger === 'true'
         });
         if (confirmed) HTMLFormElement.prototype.submit.call(form);

@@ -7,14 +7,15 @@ import vm from 'node:vm';
 const template = readFileSync(new URL('../../templates/cart.html', import.meta.url), 'utf8');
 const source = template.match(/<script>([\s\S]*?)<\/script>/)[1];
 
-function setup({ response, networkError, paid = false } = {}) {
+function setup({ response, networkError, paid = false, hash = '' } = {}) {
   const nodes = new Map();
   const calls = { requests: [], payments: [], toasts: [], countdowns: [], counts: [] };
   const node = id => {
     if (!nodes.has(id)) nodes.set(id, {
       disabled: false, hidden: false, dataset: {}, value: '', attributes: {}, listeners: {},
       addEventListener(name, listener) { this.listeners[name] = listener; },
-      setAttribute(name, value) { this.attributes[name] = value; }
+      setAttribute(name, value) { this.attributes[name] = value; },
+      focus() { this.focused = true; }
     });
     return nodes.get(id);
   };
@@ -33,7 +34,7 @@ function setup({ response, networkError, paid = false } = {}) {
       return paid;
     }
   };
-  const window = { location: { href: 'https://royal-barber.test/cart?date=2026-12-07' } };
+  const window = { location: { href: `https://royal-barber.test/cart?date=2026-12-07${hash}`, hash } };
   const timers = [];
   vm.runInNewContext(source, {
     document: {
@@ -122,4 +123,17 @@ test('successful payment retains the existing redirect to the selected cart date
   assert.equal(env.timers.length, 1);
   env.timers[0]();
   assert.equal(env.window.location.href, 'https://royal-barber.test/cart?date=2026-12-07');
+});
+
+test('choosing a day lands at the time picker', async () => {
+  const env = setup();
+  const day = env.node('nextDay');
+  day.dataset.date = '2026-12-08';
+  await env.click('calendarStrip', day);
+  assert.equal(env.window.location.href, 'https://royal-barber.test/cart?date=2026-12-08#pick-time');
+});
+
+test('landing on the time picker focuses its heading', () => {
+  const env = setup({ hash: '#pick-time' });
+  assert.equal(env.node('time-title').focused, true);
 });
