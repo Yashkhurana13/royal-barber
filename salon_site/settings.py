@@ -157,6 +157,7 @@ LOGIN_URL = "/"
 TEMPLATES[0]["OPTIONS"]["context_processors"] += [
     "booking.context_processors.cart_count",
     "dashboard.context_processors.demo_mode",
+    "dashboard.context_processors.shop_hours",
 ]
 
 MEDIA_ROOT = BASE_DIR / 'media'
