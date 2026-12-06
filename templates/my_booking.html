@@ -19,21 +19,19 @@
                 <div class="dt">{{ b.date|date:"D, M j, Y" }} at {{ b.slot|time:"H:i" }}</div>
                 <div class="status">
                   Status:
-                  <span class="badge badge-{{ b.status }}">{{ b.status|title }}</span>
-                    {% with badge=b.payment_badge %}
-                      <span class="badge badge-{{ badge.0 }}">{{ badge.1 }}</span>
-                    {% endwith %}
+                  <span class="badge badge-{{ b.state }}">{{ b.display_status }}</span>
+
                 </div>
 
                 <div class="meta">
                   {% if b.staff %}
-                    <span>Staff: {{ b.staff.user.get_full_name|default:b.staff.user.username|default:b.staff.name }}</span>
+                    <span>Staff: {{ b.staff }}</span>
                   {% endif %}
                 </div>
               </div>
 
               <div class="right">
-                <div class="price">₹ {{ b.service.price }}</div>
+                <div class="price">₹ {{ b.price }}</div>
 
                 {% if ctx.can_cancel %}
                   <form method="post" action="{% url 'cancel_booking' b.pk %}" onsubmit="return confirm('Cancel this booking?');">
@@ -63,19 +61,19 @@
                 <div class="dt">{{ b.date|date:"D, M j, Y" }} at {{ b.slot|time:"H:i" }}</div>
                 <div class="status">
                   Status:
-                  <span class="badge badge-{{ b.status }}">{{ b.status|title }}</span>
-                  <span class="badge badge-{{ b.payment_status }}">{{ b.payment_status}}</span>
+                  <span class="badge badge-{{ b.state }}">{{ b.display_status }}</span>
+
                 </div>
 
                 <div class="meta">
                   {% if b.staff %}
-                    <span>Staff: {{ b.staff.user.get_full_name|default:b.staff.user.username|default:b.staff.name }}</span>
+                    <span>Staff: {{ b.staff }}</span>
                   {% endif %}
                 </div>
               </div>
 
               <div class="right">
-                <div class="price">₹ {{ b.service.price }}</div>
+                <div class="price">₹ {{ b.price }}</div>
               </div>
             </div>
           </li>
@@ -101,15 +99,15 @@
   .dt { color: #666; margin-top: 4px; }
   .price { font-weight: 600; text-align: right; }
   .badge { padding: 2px 8px; border-radius: 999px; font-size: 12px; text-transform: capitalize; }
-  .badge-upcoming { background: #eaf5ff; color: #0b6efd; }
-  .badge-pending { background: #fff3cd; color: #8a6d3b; }
+  .badge-confirmed { background: #eaf5ff; color: #0b6efd; }
+  .badge-held { background: #fff3cd; color: #8a6d3b; }
   .badge-completed { background: #e2f7e1; color: #2e7d32; }
-  .badge-canceled { background: #fde2e1; color: #c62828; }
+  .badge-cancelled { background: #fde2e1; color: #c62828; }
   
   
   .badge-unpaid { background: #ffe4e6; color: #b91c1c; }          /* red */
   .badge-paid { background: #dcfce7; color: #166534; }            /* green */
-  .badge-refund-pending { background: #fff7ed; color: #b45309; }  /* orange */
+  .badge-refund_pending { background: #fff7ed; color: #b45309; }  /* orange */
   .badge-refunded { background: #e0e7ff; color: #3730a3; }        /* indigo */
 
   .btn { padding: 8px 12px; border: 0; border-radius: 6px; cursor: pointer; }

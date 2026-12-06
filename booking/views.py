@@ -1,143 +1,17 @@
-from datetime import datetime, timedelta, time as dtime
+from datetime import datetime, timedelta, time
 from urllib.parse import urlencode
-from django.db import transaction
+
+from django.contrib import messages
+from django.db.models import F, Sum
 from django.http import JsonResponse, HttpResponseBadRequest
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils.timezone import localtime
 from django.views.decorators.http import require_POST
+
+from dashboard.models import Service
+from . import services
 from .auth import ajax_login_required
-from dashboard.models import Service  
-from .models import CartItem, Booking, Staff
-from django.db.models import F, Sum
-from django.contrib import messages
-
-
-SLOT_START_HOUR = 10                 
-SLOT_END_HOUR = 21                   
-SLOT_MINUTES_STEP = 30               
-BOOKING_LEAD_MINUTES = 15 
-DAYS_TO_SHOW = 7                     
-
-
-SHOW_ONLY_FREE_SLOTS = False
-
-
-
-def iter_slot_times(start_hour=SLOT_START_HOUR, end_hour=SLOT_END_HOUR, step=SLOT_MINUTES_STEP):
-   
-    h, m = start_hour, 0
-    while True:
-        if h >= end_hour and m > 0:
-            break
-        yield dtime(h, m)
-        m += step
-        if m >= 60:
-            m -= 60
-            h += 1
-        if h > end_hour:
-            break
-
-def staff_capacity_on(date_obj):
-   
-    return Staff.available_staff_count()
-
-def _overlaps(a_start, a_end, b_start, b_end):
-    
-    return a_start < b_end and b_start < a_end
-
-def _intervals_for_day(date_obj):
-    
-    qs = (Booking.objects.filter(date=date_obj).exclude(status=Booking.STATUS_CANCELED).select_related("service"))
-    intervals = []
-    for b in qs:
-        start_dt = datetime.combine(date_obj, b.slot)
-        dur = b.service.duration or timedelta(minutes=60)
-        end_dt = start_dt + dur
-        intervals.append((start_dt, end_dt))
-    return intervals
-
-def cart_combined_duration(cart_items):
-    
-    total = timedelta()
-    for ci in cart_items:
-        dur = ci.service.duration or timedelta(minutes=60)
-        total += (dur * ci.quantity)
-    return total
-
-def slots_with_status_duration_aware(date_input):
-    
-    date_obj = datetime.strptime(date_input, "%Y-%m-%d").date() if isinstance(date_input, str) else date_input
-    capacity = staff_capacity_on(date_obj)
-    intervals = _intervals_for_day(date_obj)
-
-    
-    now_local = localtime()
-    cutoff_time = (now_local + timedelta(minutes=BOOKING_LEAD_MINUTES)).time() if date_obj == now_local.date() else None
-
-    out = []
-    step_delta = timedelta(minutes=SLOT_MINUTES_STEP)
-    for t in iter_slot_times():
-        if cutoff_time and t < cutoff_time:
-            continue
-        cell_start = datetime.combine(date_obj, t)
-        cell_end = cell_start + step_delta
-        used = 0
-        for s, e in intervals:
-            if _overlaps(cell_start, cell_end, s, e):
-                used += 1
-        remaining = max(capacity - used, 0)
-        out.append({"time": t, "available": remaining > 0, "remaining": remaining})
-    return out
-
-
-
-
-def start_cells_that_fit(date_str, duration, capacity=None):
-    date_obj = datetime.strptime(date_str, "%Y-%m-%d").date() if isinstance(date_str, str) else date_str
-    capacity = capacity or staff_capacity_on(date_obj)
-    intervals = _intervals_for_day(date_obj)
-
-    now_local = localtime()
-    cutoff_time = (now_local + timedelta(minutes=BOOKING_LEAD_MINUTES)).time() if date_obj == now_local.date() else None
-
-    step = timedelta(minutes=SLOT_MINUTES_STEP)
-    closing_dt = datetime.combine(date_obj, dtime(SLOT_END_HOUR, 0))
-
-    out = []
-    for t in iter_slot_times():
-        if cutoff_time and t < cutoff_time:
-            continue
-
-        session_start = datetime.combine(date_obj, t)
-        session_end = session_start + duration
-
-        
-        if session_end > closing_dt:
-            continue
-
-        cursor = session_start
-        ok = True
-        worst_remaining = capacity
-        while cursor < session_end:
-            cell_end = min(cursor + step, session_end)
-            used = 0
-            for s, e in intervals:
-                if _overlaps(cursor, cell_end, s, e):
-                    used += 1
-            remaining = capacity - used
-            if remaining <= 0:
-                ok = False
-                break
-            worst_remaining = min(worst_remaining, remaining)
-            cursor = cell_end
-
-        if ok:
-            out.append({"time": t, "available": True, "remaining": max(0, worst_remaining)})
-
-    return out
-
-
-
+from .models import CartItem
 
 
 @require_POST
@@ -181,230 +55,66 @@ def update_cart_item(request, item_id):
 
 @ajax_login_required
 def view_cart(request):
-    cart_items = CartItem.objects.filter(user=request.user).select_related("service")
-
-    
-    for ci in cart_items:
-        ci.line_total = ci.service.price * ci.quantity
-    total = sum(ci.line_total for ci in cart_items)
-
-    
+    cart_items = list(CartItem.objects.filter(user=request.user).select_related("service"))
+    for item in cart_items:
+        item.line_total = item.service.price * item.quantity
     today = localtime().date()
-    dates = [today + timedelta(days=i) for i in range(DAYS_TO_SHOW)]
-
-    
-    raw_qs_date = request.GET.get("date")
-    if raw_qs_date:
-        try:
-            selected_date = datetime.strptime(raw_qs_date, "%Y-%m-%d").date()
-        except ValueError:
-            selected_date = today
-    else:
+    dates = [today + timedelta(days=i) for i in range(services.DAYS_TO_SHOW)]
+    raw_date = request.GET.get("date")
+    try:
+        selected_date = datetime.strptime(raw_date, "%Y-%m-%d").date() if raw_date else today
+    except ValueError:
         selected_date = today
-
-    if selected_date < today or selected_date > dates[-1]:
+    if selected_date not in dates:
         selected_date = today
-
-    selected_date_str = selected_date.strftime("%Y-%m-%d")
-
-    
-    if raw_qs_date and raw_qs_date != selected_date_str:
-        query = urlencode({"date": selected_date_str})
-        return redirect(f"{request.path}?{query}")
-
-    capacity = staff_capacity_on(selected_date)
-
-    
-    combined_dur = cart_combined_duration(cart_items)
-
-    if combined_dur.total_seconds() > 0:
-        
-        start_status = start_cells_that_fit(selected_date_str, combined_dur, capacity)
-        if SHOW_ONLY_FREE_SLOTS:
-            slots = [s["time"].strftime("%H:%M") for s in start_status]
-            slot_status = []
-        else:
-            slot_status = start_status
-            slots = []
-    else:
-        
-        slot_status, slots = [], []
-
+    selected = selected_date.isoformat()
+    if raw_date and raw_date != selected:
+        return redirect(f"{request.path}?{urlencode({'date': selected})}")
+    slots = services.available_start_times(selected_date, services.cart_combined_duration(cart_items))
     return render(request, "cart.html", {
         "cart_items": cart_items,
-        "total": total,
+        "total": sum(item.line_total for item in cart_items),
         "dates": dates,
-        "selected_date": selected_date_str,
-        "slots": slots,                 
-        "slot_status": slot_status,     
+        "selected_date": selected,
+        "slot_status": slots,
     })
 
 
 @ajax_login_required
 def slots_api(request):
-    
     date_str = request.GET.get("date")
     if not date_str:
         return JsonResponse({"slots": [], "mode": "none"})
-
-    cart_items = CartItem.objects.filter(user=request.user).select_related("service")
-    combined_dur = cart_combined_duration(cart_items)
-    if combined_dur.total_seconds() <= 0:
-        return JsonResponse({"mode": "status", "slots": []})
-
-    capacity = staff_capacity_on(datetime.strptime(date_str, "%Y-%m-%d").date())
-    start_status = start_cells_that_fit(date_str, combined_dur, capacity)
-
-    if SHOW_ONLY_FREE_SLOTS:
-        return JsonResponse({
-            "mode": "free_only",
-            "slots": [s["time"].strftime("%H:%M") for s in start_status]
-        })
-    else:
-        payload = [{
-            "time": s["time"].strftime("%H:%M"),
-            "label": s["time"].strftime("%I:%M %p"),
-            "available": s["available"],
-            "remaining": s["remaining"],
-        } for s in start_status]
-        return JsonResponse({"mode": "status", "slots": payload})
+    try:
+        day = datetime.strptime(date_str, "%Y-%m-%d").date()
+    except ValueError:
+        return JsonResponse({"slots": [], "error": "Invalid date."}, status=400)
+    items = CartItem.objects.filter(user=request.user).select_related("service")
+    slots = services.available_start_times(day, services.cart_combined_duration(items))
+    return JsonResponse({"mode": "status", "slots": [
+        {"time": slot["time"].strftime("%H:%M"), "label": slot["time"].strftime("%I:%M %p"),
+         "available": True, "remaining": slot["remaining"]}
+        for slot in slots
+    ]})
 
 
-
-
-
-from random import shuffle
+@require_POST
 @ajax_login_required
 def confirm_booking(request):
-    if request.method != "POST":
-        return JsonResponse({"success": False, "error": "Invalid request"})
-
-    
-    date_str = request.POST.get("date")   # 'YYYY-MM-DD'
-    slot_str = request.POST.get("slot")   # 'HH:MM'
-    if not date_str or not slot_str:
-        return JsonResponse({"success": False, "error": "Missing date or slot"})
-
     try:
-        date_obj = datetime.strptime(date_str, "%Y-%m-%d").date()
-        hour, minute = map(int, slot_str.split(":"))
-        slot_time = dtime(hour, minute)
-    except Exception:
-        return JsonResponse({"success": False, "error": "Bad date/slot"})
-
-    
-    now_local = localtime()
-    if date_obj == now_local.date():
-        cutoff = (now_local + timedelta(minutes=BOOKING_LEAD_MINUTES)).time()
-        if slot_time < cutoff:
-            return JsonResponse({"success": False, "error": "Selected time has passed."})
-
-    
-    cart_items = CartItem.objects.filter(user=request.user).select_related("service")
-    if not cart_items.exists():
-        return JsonResponse({"success": False, "error": "Cart is empty"})
-
-    
-    def cart_combined_duration(cart_qs):
-        total = timedelta()
-        for ci in cart_qs:
-            dur = ci.service.duration or timedelta(minutes=60)
-            total += (dur * ci.quantity)
-        return total
-
-    combined_dur = cart_combined_duration(cart_items)
-    if combined_dur.total_seconds() <= 0:
-        return JsonResponse({"success": False, "error": "Cart has no timed services."})
-
-    session_start = datetime.combine(date_obj, slot_time)
-    session_end = session_start + combined_dur
-
-    
-    closing_dt = datetime.combine(date_obj, dtime(SLOT_END_HOUR, 0))
-    if session_end > closing_dt:
-        return JsonResponse({"success": False, "error": "Session extends beyond closing time. Choose an earlier slot."})
-
-    
-    with transaction.atomic():
-       
-        existing = (Booking.objects
-                    .select_for_update()
-                    .filter(date=date_obj)
-                    .select_related("service", "staff"))
-
-        
-        staff_qs = Staff.objects.select_for_update().all()
-        candidate_staff_ids = list(staff_qs.values_list('id', flat=True))
-
-       
-        from collections import defaultdict
-        existing_intervals_by_staff = defaultdict(list)
-        for b in existing.exclude(status=Booking.STATUS_CANCELED):
-            b_start = datetime.combine(date_obj, b.slot)
-            b_dur = b.service.duration or timedelta(minutes=60)
-            b_end = b_start + b_dur
-            if b.staff_id:
-                existing_intervals_by_staff[b.staff_id].append((b_start, b_end))
-
-        def staff_is_free(staff_id, s_dt, e_dt):
-            for (bs, be) in existing_intervals_by_staff.get(staff_id, []):
-                if _overlaps(s_dt, e_dt, bs, be):
-                    return False
-            return True
-
-        def pick_random_staff_for_interval(s_dt, e_dt):
-            ids = candidate_staff_ids[:]  
-            shuffle(ids)
-            for sid in ids:
-                if staff_is_free(sid, s_dt, e_dt):
-                    return sid
-            return None
-
-        
-        cursor = session_start
-        created_ids = []
-        for item in cart_items:
-            dur = item.service.duration or timedelta(minutes=60)
-            for _ in range(item.quantity):
-                seg_start = cursor
-                seg_end = cursor + dur
-
-                staff_id = pick_random_staff_for_interval(seg_start, seg_end)
-                if staff_id is None:
-                    transaction.set_rollback(True)
-                    return JsonResponse({
-                        "success": False,
-                        "error": "No staff available for the selected time."
-                    })
-
-                booking = Booking.objects.create(
-                    user=request.user,
-                    service=item.service,
-                    date=date_obj,
-                    slot=seg_start.time(),
-                    status=Booking.STATUS_UPCOMING,
-                    staff_id=staff_id,
-                    price=item.service.price,
-                    payment_status=Booking.PAYMENT_NONE,
-                )
-                created_ids.append(booking.id)
-
-                
-                existing_intervals_by_staff[staff_id].append((seg_start, seg_end))
-                cursor += dur
-
-        
-        cart_items.delete()
-
-    return JsonResponse({"success": True, "message": "Booking confirmed!", "booking_ids": created_ids})
-
-
-
-
-
-
-
-
+        day = datetime.strptime(request.POST.get("date", ""), "%Y-%m-%d").date()
+        start = time.fromisoformat(request.POST.get("slot", ""))
+    except ValueError:
+        return JsonResponse({"success": False, "error": "Invalid date or slot."}, status=400)
+    try:
+        bookings = services.hold_slots(request.user, day, start)
+    except services.SlotUnavailable:
+        return JsonResponse({"success": False, "error": "Selected time is unavailable. Please choose another slot."}, status=409)
+    return JsonResponse({
+        "success": True,
+        "booking_ids": [booking.pk for booking in bookings],
+        "hold_expires_at": bookings[0].hold_expires_at.isoformat(),
+    })
 
 
 def is_ajax(request):
