@@ -70,13 +70,31 @@ def view_cart(request):
     selected = selected_date.isoformat()
     if raw_date and raw_date != selected:
         return redirect(f"{request.path}?{urlencode({'date': selected})}")
-    slots = services.available_start_times(selected_date, services.cart_combined_duration(cart_items))
+    duration = services.cart_combined_duration(cart_items)
+    slots = services.available_start_times(selected_date, duration)
+    seats = services.capacity()
+    remaining_by_time = {slot["time"]: slot["remaining"] for slot in slots}
+    cutoff = (localtime() + timedelta(minutes=services.BOOKING_LEAD_MINUTES)).replace(tzinfo=None)
+    closing = datetime.combine(selected_date, time(services.SLOT_END_HOUR))
+    chair_slots = []
+    # Keep the available-only contract; full slots belong only to the display board.
+    if cart_items and duration > timedelta() and seats > 0:
+        for start in services.iter_slot_times():
+            begins = datetime.combine(selected_date, start)
+            if begins < cutoff or begins + duration > closing:
+                continue
+            remaining = remaining_by_time.get(start, 0)
+            chair_slots.append({
+                "time": start, "remaining": remaining, "capacity": seats,
+                "chairs": [index < seats - remaining for index in range(seats)],
+            })
     return render(request, "cart.html", {
         "cart_items": cart_items,
         "total": sum(item.line_total for item in cart_items),
         "dates": dates,
         "selected_date": selected,
         "slot_status": slots,
+        "chair_slots": chair_slots,
     })
 
 

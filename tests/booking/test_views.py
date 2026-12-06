@@ -1,4 +1,4 @@
-from datetime import time
+from datetime import datetime, time, timedelta
 
 import pytest
 from django.test import Client
@@ -97,3 +97,71 @@ def test_manager_renders_booking_with_staff_without_user(client, manager_user, m
     response = client.get(reverse("dashboard"))
     assert response.status_code == 200
     assert staff.name in response.content.decode()
+
+
+def test_empty_cart_renders_browse_services_without_slot_picker(client, customer, now):
+    client.force_login(customer)
+    response = client.get(reverse("view_cart"))
+    html = response.content.decode()
+    assert response.status_code == 200
+    assert "Your cart is empty" in html
+    assert 'href="/#services">Browse services</a>' in html
+    assert 'id="calendarStrip"' not in html
+    assert 'id="timeGrid"' not in html
+    assert 'id="bookBtn"' not in html
+
+
+def test_cart_chair_board_exposes_capacity_and_disables_full_slots(client, customer, now, cart, make_staff, make_booking):
+    make_staff(n=3)
+    make_booking(slot=time(10))
+    for _ in range(3):
+        make_booking(slot=time(11))
+    client.force_login(customer)
+    response = client.get(reverse("view_cart"))
+    slots = {slot["time"]: slot for slot in response.context["chair_slots"]}
+    assert slots[time(10)]["capacity"] == 3
+    assert slots[time(10)]["remaining"] == 2
+    assert slots[time(10)]["chairs"] == [True, False, False]
+    assert slots[time(11)]["remaining"] == 0
+    html = response.content.decode()
+    assert '2 of 3 chairs free' in html
+    assert '0 of 3 chairs free' in html
+    assert 'data-time="11:00" aria-pressed="false" disabled' in html
+    assert '>Full</span>' in html
+    assert html.count('class="day-pill slot') == 7
+    assert 'data-date="2026-12-07" aria-pressed="true"' in html
+    assert f'action="{reverse("update_cart_item", args=[cart.pk])}"' in html
+    assert f'action="{reverse("remove_from_cart", args=[cart.pk])}"' in html
+    assert f'for="quantity-{cart.pk}"' in html
+    assert 'name="quantity"' in html
+    assert '₹199' in html
+
+
+def test_cart_chair_board_hides_past_and_closed_starts(client, customer, now, cart, make_staff, time_machine):
+    make_staff()
+    cart.service.duration = timedelta(hours=1)
+    cart.service.save()
+    time_machine.move_to(now.replace(hour=10, minute=16), tick=False)
+    client.force_login(customer)
+    response = client.get(reverse("view_cart"))
+    starts = [slot["time"] for slot in response.context["chair_slots"]]
+    assert starts[0] == time(11)
+    assert starts[-1] == time(20)
+    assert time(10, 30) not in starts
+    assert time(20, 30) not in starts
+
+
+def test_confirm_booking_json_hold_expires_at_respects_configured_expiry(client, customer, now, cart, make_staff, settings):
+    settings.BOOKING_HOLD_MINUTES = 7
+    make_staff()
+    client.force_login(customer)
+    response = client.post(reverse("confirm_booking"), {"date": now.date().isoformat(), "slot": "11:00"})
+    assert response.status_code == 200
+    assert datetime.fromisoformat(response.json()["hold_expires_at"]) == now + timedelta(minutes=7)
+
+
+def test_cart_chair_board_without_staff_has_no_slots(client, customer, now, cart):
+    client.force_login(customer)
+    response = client.get(reverse("view_cart"))
+    assert response.context["chair_slots"] == []
+    assert b"No times available for this day" in response.content
