@@ -2,7 +2,15 @@
 
 A booking platform for a barber salon. Customers pick a service and a time slot, sign in with an OTP, pay online with Razorpay, and get help from an AI assistant. The salon manages bookings, services and refunds from its own dashboard.
 
-<!-- screenshots -->
+![Home page with the hero and the demo banner](docs/screenshots/home.jpg)
+
+| Services | Pick a time (free chairs per slot) |
+|---|---|
+| ![Service cards with duration and price](docs/screenshots/services.jpg) | ![Time slots showing free and taken chairs](docs/screenshots/cart-slots.jpg) |
+| **My bookings (10-minute hold, Pay now)** | **Manager dashboard** |
+| ![Held bookings with a countdown bar and Pay now](docs/screenshots/my-bookings.jpg) | ![Dashboard with today's and upcoming bookings](docs/screenshots/dashboard.jpg) |
+
+<img src="docs/screenshots/dashboard-mobile.jpg" alt="Dashboard on a phone, bookings shown as cards" width="280">
 
 ## Features
 
@@ -88,5 +96,5 @@ payments, refunds, OTPs, manager permissions, assistant fallbacks and demo mode.
 
 ## Status
 
-Demo setup and automated tests are included. The live URL and screenshots will
-be added after deployment.
+Demo setup and automated tests are included. The live URL will be added after
+deployment.
