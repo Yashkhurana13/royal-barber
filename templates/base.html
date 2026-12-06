@@ -358,7 +358,7 @@
     </header>
     {% if DEMO_MODE %}
     <aside class="demo-banner" aria-label="Demo information">
-      <p>Demo site · Payments use Razorpay test mode: card 4111 1111 1111 1111, any future expiry, any CVV, or UPI success@razorpay · Data resets when the server restarts Please don't enter real personal details.</p>
+      <p>Demo site · Payments use Razorpay test mode: card 4111 1111 1111 1111, any future expiry, any CVV, or UPI success@razorpay · Data resets when the server restarts · Please don't enter real personal details.</p>
       <div class="demo-actions">
         <form method="post" action="{% url 'demo_login' 'customer' %}">
           {% csrf_token %}
