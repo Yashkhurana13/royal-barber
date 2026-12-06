@@ -3,7 +3,6 @@
 {% block title %}Cart{% endblock %}
 
 {% block content %}
-<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 <div class="cart-page container" style="margin-top: 100px; margin-bottom: 100px;">
   <div class="cart-header">
     <div class="location">
@@ -278,7 +277,6 @@
 
 </style>
 
-<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 <script>
 
 function ensureFlashWrap() {
@@ -315,62 +313,6 @@ function navigateToDate(dateStr, selectedDateInput){
   url.searchParams.set('date', dateStr);
   window.location.href = url.toString();
 }
-
-
-async function openPayment(paymentData) {
-  return new Promise((resolve) => {
-    const options = {
-      key: paymentData.key,
-      order_id: paymentData.order_id,
-      amount: paymentData.amount_paise,
-      currency: paymentData.currency || "INR",
-      name: paymentData.name || "Payment",
-      description: paymentData.description || "Salon Booking",
-
-      handler: async function (response) {
-        try {
-          
-          const verifyRes = await fetch(`/payments/verify/${paymentData.order_id}/`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "X-CSRFToken": getCookie("csrftoken"),
-            },
-            body: JSON.stringify({
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature
-            }),
-          });
-
-          const verifyData = await verifyRes.json();
-          if (verifyData && verifyData.success) {
-            showSuccess("Payment successful, booking confirmed");
-            resolve(true);
-          } else {
-            showError(verifyData.user_message || "Payment verification failed");
-            resolve(false);
-          }
-        } catch (err) {
-          showError("Payment verification error");
-          resolve(false);
-        }
-      },
-
-      modal: {
-        ondismiss: function () {
-          showError("Payment cancelled");
-          resolve(false);
-        },
-      },
-      theme: { color: "#3399cc" },
-    };
-
-    const rzp = new Razorpay(options);
-    rzp.open();
-  });
-}
-
 
 
 (function(){
@@ -431,24 +373,7 @@ async function openPayment(paymentData) {
           return;
         }
 
-        const paymentRes = await fetch(`/payments/create_multiple/`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Requested-With': 'XMLHttpRequest',
-            'X-CSRFToken': getCookie('csrftoken')
-          },
-          body: JSON.stringify({ booking_ids: data.booking_ids })
-        });
-        const paymentData = await paymentRes.json();
-
-        if (!paymentData.success) {
-          showError(paymentData.user_message || 'Payment creation failed');
-          bookBtn.disabled = false;
-          return;
-        }
-
-        const paid = await openPayment(paymentData);
+        const paid = await RB.payBookings(data.booking_ids);
 
         if (paid) {
           setTimeout(() => {
@@ -470,20 +395,6 @@ async function openPayment(paymentData) {
 })();
 
 
-function getCookie(name) {
-  let cookieValue = null;
-  if (document.cookie && document.cookie !== '') {
-    const cookies = document.cookie.split(';');
-    for (let i = 0; i < cookies.length; i++) {
-      const cookie = cookies[i].trim();
-      if (cookie.substring(0, name.length + 1) === (name + '=')) {
-        cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
-        break;
-      }
-    }
-  }
-  return cookieValue;
-}
 </script>
 
 
