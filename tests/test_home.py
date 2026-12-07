@@ -10,10 +10,10 @@ pytestmark = pytest.mark.django_db
 
 
 @pytest.mark.parametrize("hour, minute, expected", [
-    (7, 59, "Closed today"),
-    (8, 0, "Open today until 8:00 pm"),
-    (19, 59, "Open today until 8:00 pm"),
-    (20, 0, "Closed today"),
+    (7, 59, "Opens today at 8:00 am"),
+    (8, 0, "Open now until 8:00 pm"),
+    (19, 59, "Open now until 8:00 pm"),
+    (20, 0, "Closed now · opens tomorrow at 8:00 am"),
 ])
 def test_home_renders_hero_and_policy_hours(client, monkeypatch, time_machine, hour, minute, expected):
     from booking import services
@@ -29,6 +29,24 @@ def test_home_renders_hero_and_policy_hours(client, monkeypatch, time_machine, h
     assert expected in html
     assert "Shop No.2, Numaish Camp" in html
     assert 'src="/static/images/hero.jpg"' in html
+
+
+@pytest.mark.parametrize("instant, expected", [
+    ("2026-12-07 04:29:59+00:00", "Opens today at 10:00 am"),
+    ("2026-12-07 04:30:00+00:00", "Open now until 9:00 pm"),
+    ("2026-12-07 15:29:59+00:00", "Open now until 9:00 pm"),
+    ("2026-12-07 15:30:00+00:00", "Closed now · opens tomorrow at 10:00 am"),
+    ("2026-12-07 18:29:59+00:00", "Closed now · opens tomorrow at 10:00 am"),
+    ("2026-12-07 18:30:00+00:00", "Opens today at 10:00 am"),
+    ("2026-12-13 06:00:00+00:00", "Open now until 9:00 pm"),
+])
+def test_home_hours_use_shop_timezone(client, time_machine, instant, expected):
+    from django.utils import timezone
+
+    time_machine.move_to(instant, tick=False)
+    with timezone.override("UTC"):
+        html = client.get("/").content.decode()
+    assert f'<p class="muted">{expected}</p>' in html
 
 
 def test_home_services_in_cart_render_disabled_only_for_owner(client, customer, other_customer, make_service):

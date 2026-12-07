@@ -37,7 +37,7 @@
   <div>
     <h1 id="home-headline">Elevate your presence</h1>
     <p>Find your signature cut with the barbers at Royal Barber.</p>
-    <p class="muted">{% if shop_is_open %}Open today until {{ shop_closes_at|rb_time }}{% else %}Closed today{% endif %}</p>
+    <p class="muted">{% if shop_is_open %}Open now until {{ shop_closes_at|rb_time }}{% elif shop_opens_today %}Opens today at {{ shop_opens_at|rb_time }}{% else %}Closed now · opens tomorrow at {{ shop_opens_at|rb_time }}{% endif %}</p>
     <address>Shop No.2, Numaish Camp<br>Saharanpur, 247001</address>
     <a href="#services" class="btn btn--primary">Book a chair</a>
   </div>

@@ -5,6 +5,15 @@ def demo_mode(request):
     return {"DEMO_MODE": bool(settings.DEMO_MODE)}
 
 
+def salon_details(request):
+    """Contact details and opening days shared by the footer and assistant."""
+    return {
+        "salon_address": "Numaish Camp, Saharanpur",
+        "salon_phone": "+91 9876XXXXXX",
+        "salon_open_days": "Daily",
+    }
+
+
 def shop_hours(request):
     from datetime import time
 

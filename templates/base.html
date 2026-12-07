@@ -65,8 +65,8 @@
       <div class="footer-container">
         <div><h2>Royal Barber</h2><p>Luxury Grooming • Timeless Style</p></div>
         <div><h3>Quick links</h3><ul><li><a href="/">Home</a></li><li><a href="/#services">Services</a></li><li><a href="/#contact">Contact</a></li>{% if user.is_authenticated %}<li><a href="{% url 'my_bookings' %}">My Bookings</a></li>{% endif %}</ul></div>
-        <div><h3>Get in touch</h3><address><p>Numaish Camp, Saharanpur</p><p>+91 9876XXXXXX</p><p><a href="mailto:support@royalbarber.com">support@royalbarber.com</a></p></address></div>
-        <div><h3>Opening hours</h3><p>Daily · <time datetime="{{ shop_opens_at|time:'H:i' }}">{{ shop_opens_at|rb_time }}</time>–<time datetime="{{ shop_closes_at|time:'H:i' }}">{{ shop_closes_at|rb_time }}</time></p></div>
+        <div><h3>Get in touch</h3><address><p>{{ salon_address }}</p><p>{{ salon_phone }}</p><p><a href="mailto:support@royalbarber.com">support@royalbarber.com</a></p></address></div>
+        <div><h3>Opening hours</h3><p>{{ salon_open_days }} · <time datetime="{{ shop_opens_at|time:'H:i' }}">{{ shop_opens_at|rb_time }}</time>–<time datetime="{{ shop_closes_at|time:'H:i' }}">{{ shop_closes_at|rb_time }}</time></p></div>
       </div>
       <div class="footer-bottom">&copy; {% now "Y" %} Royal Barber. All rights reserved.</div>
     </div>
